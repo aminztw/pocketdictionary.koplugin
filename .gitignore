@@ -1,0 +1,6 @@
+dist/
+.DS_Store
+._*
+*.tmp
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Install LuaJIT and zip tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y luajit zip unzip
+
+      - name: Run Lua syntax checks and unit tests
+        run: |
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_ui.lua; do
+            luajit -bl "$f" /dev/null
+          done
+          luajit spec/zhdict_converter_spec.lua
+          luajit spec/zhdict_plugin_spec.lua
+
+      - name: Package zhdict.koplugin.zip
+        run: |
+          rm -rf dist
+          mkdir -p dist/zhdict.koplugin
+          cp -R \
+            _meta.lua \
+            main.lua \
+            zhdict_converter.lua \
+            zhdict_sdcv.lua \
+            zhdict_history.lua \
+            zhdict_ui.lua \
+            zhdict_l10n.lua \
+            zhdict_tables.tsv \
+            LICENSE \
+            DICTIONARY_CREDITS.md \
+            licenses \
+            dist/zhdict.koplugin/
+
+          (
+            cd dist
+            zip -r zhdict.koplugin.zip zhdict.koplugin
+            sha256sum zhdict.koplugin.zip > zhdict.koplugin.zip.sha256
+            sha256sum -c zhdict.koplugin.zip.sha256
+          )
+
+          unzip -l dist/zhdict.koplugin.zip
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/main.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/_meta.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_converter.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_sdcv.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_history.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_ui.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_tables.tsv'
+          if unzip -l dist/zhdict.koplugin.zip | grep -qE 'zhdict\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
+            echo "Unexpected development or metadata files found in zip"
+            exit 1
+          fi
+
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: zhdict.koplugin
+          retention-days: 7
+          path: |
+            dist/zhdict.koplugin.zip
+            dist/zhdict.koplugin.zip.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          ## 中文查詞支援外掛（Chinese Dictionary Lookup Support Plugin）
+
+          ### 安裝方式 / Installation
+          1. 下載下方 **`zhdict.koplugin.zip`** 並解壓縮。
+          2. 將整個 `zhdict.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
+             - **Kindle**：`koreader/plugins/zhdict.koplugin/`
+             - **Kobo**：`.adds/koreader/plugins/zhdict.koplugin/`
+             - **Android**：`/sdcard/koreader/plugins/zhdict.koplugin/`
+          3. 重新啟動 KOReader，即可從 **⚙ 工具 → 中文辭典**（或綁定手勢）開啟獨立全螢幕離線中文辭典。
+
+          ---
+
+          Download **`zhdict.koplugin.zip`**, extract `zhdict.koplugin/` into your KOReader `plugins/` folder, restart KOReader, and open **Tools → Chinese Dictionary** (make sure at least one StarDict Chinese dictionary is installed).
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 --clobber
+          else
+            gh release create "${TAG}" dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 \
+              --title "${TAG}" \
+              --notes "${NOTES}"
+          fi
