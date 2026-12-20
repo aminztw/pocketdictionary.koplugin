@@ -1,5 +1,7 @@
 # Pocket Dictionary — KOReader 隨身辭典
 
+繁體中文 | [English](README.en.md)
+
 在 KOReader 裡，多一本真正屬於自己的辭典。
 
 **Pocket Dictionary** 是可離線使用的全螢幕辭典外掛。找中文、英文、日文或你喜歡的其他語言，都不必離開閱讀器；沒有網路也能查，支援繁簡候選、詞形還原、歷史紀錄與收藏。
