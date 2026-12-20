@@ -58,6 +58,12 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/kindle-pocket-dictionary-en.png" width="520" alt="Pocket Dictionary English home screenshot">
+  <br>
+  <sub>Actual English interface home screen.</sub>
+</p>
+
+<p align="center">
   <img src="docs/images/kindle-pocket-dictionary-result.png" width="520" alt="Pocket Dictionary 實際查詢結果截圖">
   <br>
   <sub>實際查詢「圖書館」的結果頁截圖；釋義與欄位會依字典內容調整。</sub>
