@@ -63,6 +63,12 @@
   <sub>實際查詢「圖書館」的結果頁截圖；釋義與欄位會依字典內容調整。</sub>
 </p>
 
+<p align="center">
+  <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="520" alt="Pocket Dictionary English lookup result screenshot">
+  <br>
+  <sub>Actual English interface lookup result for “library”.</sub>
+</p>
+
 ### 新增其他字典
 
 外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在 **「管理字典 → 下載字典」** 選取官方字典；也可以把含 `.ifo`、`.idx`、`.dict.dz` 的字典資料夾放到：
