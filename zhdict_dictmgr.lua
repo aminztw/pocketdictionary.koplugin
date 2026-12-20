@@ -541,6 +541,25 @@ function DictMgr:scan()
         if a.is_builtin ~= b.is_builtin then
             return a.is_builtin
         end
+        if a.is_builtin and b.is_builtin then
+            local pa = 99
+            local pb = 99
+            local folder_a = (a.dir or ""):match("([^/]+)$")
+            local folder_b = (b.dir or ""):match("([^/]+)$")
+            if folder_a == "moedict" then pa = 1
+            elseif folder_a == "moedict-concised" then pa = 2
+            elseif folder_a == "moedict-mini" then pa = 3
+            elseif folder_a == "moedict-idioms" then pa = 4
+            end
+            if folder_b == "moedict" then pb = 1
+            elseif folder_b == "moedict-concised" then pb = 2
+            elseif folder_b == "moedict-mini" then pb = 3
+            elseif folder_b == "moedict-idioms" then pb = 4
+            end
+            if pa ~= pb then
+                return pa < pb
+            end
+        end
         local la = (a.name or ""):lower()
         local lb = (b.name or ""):lower()
         if la ~= lb then

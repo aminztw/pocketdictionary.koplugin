@@ -79,16 +79,6 @@ local function defaultRunner(cmd)
 end
 
 local function detectSdcvBin()
-    local ok_dev, Device = pcall(require, "device")
-    if ok_dev and Device and Device.isAndroid and Device:isAndroid() then
-        local ok_android, android = pcall(require, "android")
-        if ok_android and android and android.nativeLibraryDir then
-            local candidate = android.nativeLibraryDir .. "/libsdcv.so"
-            if fileExists(candidate) then
-                return candidate
-            end
-        end
-    end
     if fileExists("./sdcv") then
         return "./sdcv"
     end
@@ -205,6 +195,13 @@ local function detectDataDirs(plugin_dir, configured_dir)
     end
     if type(plugin_dir) == "string" and plugin_dir ~= "" then
         raw_dirs[#raw_dirs + 1] = plugin_dir .. "/dicts"
+    end
+    local ok_dev, Device = pcall(require, "device")
+    if ok_dev and Device and Device.isAndroid and Device:isAndroid() then
+        raw_dirs[#raw_dirs + 1] = "/sdcard/koreader/data/dict"
+        raw_dirs[#raw_dirs + 1] = "/sdcard/koreader/data/dict_ext"
+        raw_dirs[#raw_dirs + 1] = "/storage/emulated/0/koreader/data/dict"
+        raw_dirs[#raw_dirs + 1] = "/storage/emulated/0/koreader/data/dict_ext"
     end
     if not dictionary_root then
         raw_dirs[#raw_dirs + 1] = "./data/dict"
@@ -565,6 +562,7 @@ function SdcvBackend:new(opts)
         lookup_cache = {},
         lookup_cache_order = {},
         lookup_cache_size = opts.lookup_cache_size or DEFAULT_LOOKUP_CACHE_SIZE,
+        reader_dictionary = opts.reader_dictionary,
     }, self)
 end
 
@@ -611,6 +609,67 @@ function SdcvBackend:clearCache()
     self:clearLookupCache()
 end
 
+local function scanIfos(dir, lfs_mod)
+    local names = {}
+    if type(dir) ~= "string" or dir == "" or not lfs_mod or not lfs_mod.dir then
+        return names
+    end
+    local ok_iter, iter, state = pcall(lfs_mod.dir, dir)
+    if not ok_iter or not iter then
+        return names
+    end
+    for entry in iter, state do
+        if entry ~= "." and entry ~= ".." and entry:lower():match("%.ifo$") then
+            local fh = io.open(dir .. "/" .. entry, "r")
+            if fh then
+                local content = fh:read("*a")
+                fh:close()
+                local name = content:match("\nbookname=(.-)\r?\n")
+                if name and name ~= "" then
+                    names[#names + 1] = name
+                end
+            end
+        end
+    end
+    return names
+end
+
+local function scanStarDictNames(root, lfs_mod)
+    local names = {}
+    local seen = {}
+    local function append(list)
+        for i = 1, #list do
+            local name = list[i]
+            if name ~= "" and not seen[name] then
+                seen[name] = true
+                names[#names + 1] = name
+            end
+        end
+    end
+    append(scanIfos(root, lfs_mod))
+    if lfs_mod and lfs_mod.dir and lfs_mod.attributes then
+        local ok_iter, iter, state = pcall(lfs_mod.dir, root)
+        if ok_iter and iter then
+            for entry in iter, state do
+                if entry ~= "." and entry ~= ".." then
+                    local full = root .. "/" .. entry
+                    local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
+                    if ok_m and mode == "directory" then
+                        append(scanIfos(full, lfs_mod))
+                    end
+                end
+            end
+        end
+    end
+    return names
+end
+
+local function isAndroidDevice()
+    local ok_dev, Device = pcall(require, "device")
+    return ok_dev and Device and Device.isAndroid
+        and Device:isAndroid()
+end
+
 function SdcvBackend:listDictionaries(force_refresh)
     if self.cached_dicts and not force_refresh then
         return self.cached_dicts
@@ -618,6 +677,109 @@ function SdcvBackend:listDictionaries(force_refresh)
 
     if force_refresh and not self.explicit_data_dirs then
         self.data_dirs = nil
+    end
+
+    if isAndroidDevice() and self.reader_dictionary then
+        local dicts = {}
+        local seen = {}
+        local dict_dirs = {}
+        local populated_dirs = {}
+        local dirs = self:getDataDirs()
+
+        local enabled = self.reader_dictionary.enabled_dict_names
+        if type(enabled) == "table" then
+            for i = 1, #enabled do
+                local name = enabled[i]
+                if type(name) == "string" and name ~= "" and not seen[name] then
+                    seen[name] = true
+                    dicts[#dicts + 1] = name
+                    dict_dirs[name] = {}
+                end
+            end
+        end
+
+        local lfs_mod = loadLfs()
+        local scan_dirs = {}
+        if type(self.plugin_dir) == "string" and self.plugin_dir ~= "" then
+            scan_dirs[#scan_dirs + 1] = self.plugin_dir .. "/dicts"
+        end
+        for i = 1, #dirs do
+            scan_dirs[#scan_dirs + 1] = dirs[i]
+        end
+        for i = 1, #scan_dirs do
+            local root = scan_dirs[i]
+            if lfs_mod and lfs_mod.attributes
+                and lfs_mod.attributes(root, "mode") == "directory" then
+                local names = scanIfos(root, lfs_mod)
+                if #names > 0 then
+                    populated_dirs[#populated_dirs + 1] = root
+                end
+                for j = 1, #names do
+                    local name = names[j]
+                    if name ~= "" and not seen[name] then
+                        seen[name] = true
+                        dicts[#dicts + 1] = name
+                    end
+                    dict_dirs[name] = dict_dirs[name] or {}
+                    local root_key = root
+                    local found_owner = false
+                    for k = 1, #dict_dirs[name] do
+                        if dict_dirs[name][k] == root_key then
+                            found_owner = true
+                            break
+                        end
+                    end
+                    if not found_owner then
+                        dict_dirs[name][#dict_dirs[name] + 1] = root_key
+                    end
+                end
+            end
+        end
+
+        if lfs_mod and lfs_mod.dir and lfs_mod.attributes then
+            for i = 1, #scan_dirs do
+                local root = scan_dirs[i]
+                if lfs_mod.attributes(root, "mode") == "directory" then
+                    local ok_iter, iter, state = pcall(lfs_mod.dir, root)
+                    if ok_iter and iter then
+                        for entry in iter, state do
+                            if entry ~= "." and entry ~= ".." then
+                                local full = root .. "/" .. entry
+                                local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
+                                if ok_m and mode == "directory" then
+                                    local subnames = scanIfos(full, lfs_mod)
+                                    for j = 1, #subnames do
+                                        local name = subnames[j]
+                                        if name ~= "" then
+                                            if not seen[name] then
+                                                seen[name] = true
+                                                dicts[#dicts + 1] = name
+                                            end
+                                            dict_dirs[name] = dict_dirs[name] or {}
+                                            local found_owner = false
+                                            for k = 1, #dict_dirs[name] do
+                                                if dict_dirs[name][k] == full then
+                                                    found_owner = true
+                                                    break
+                                                end
+                                            end
+                                            if not found_owner then
+                                                dict_dirs[name][#dict_dirs[name] + 1] = full
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        self.cached_dicts = dicts
+        self.dict_dirs = dict_dirs
+        self.populated_dirs = populated_dirs
+        self:clearLookupCache()
+        return dicts
     end
 
     local dirs = self:getDataDirs()
@@ -708,6 +870,104 @@ function SdcvBackend:lookupWords(words, opts)
     local cached = self.lookup_cache[cache_key]
     if cached then
         return cached.results, cached.err
+    end
+
+    local ok_dev, Device = pcall(require, "device")
+    if ok_dev and Device and Device.isAndroid and Device:isAndroid()
+        and self.reader_dictionary
+        and type(self.reader_dictionary.startSdcv) == "function" then
+        if not self.dict_dirs then
+            self:listDictionaries(false)
+        end
+        local target_names = opts.enabled_dicts
+        if type(target_names) ~= "table" or #target_names == 0 then
+            target_names = self.cached_dicts
+        end
+        if type(target_names) == "table" and #target_names > 0 then
+            local reader_dictionary = self.reader_dictionary
+            local original_data_dir = reader_dictionary.data_dir
+            local results = {}
+            local seen = {}
+            local no_result_marker = false
+            local no_dict_marker = false
+            local bridge_failed = false
+            local seen_owner_names = {}
+
+            for i = 1, #target_names do
+                local dict_name = target_names[i]
+                local owners = self.dict_dirs and self.dict_dirs[dict_name]
+                if type(owners) ~= "table" or #owners == 0 then
+                    owners = { reader_dictionary.data_dir }
+                end
+                for j = 1, #owners do
+                    local owner_dir = owners[j]
+                    local owner_key = tostring(owner_dir or "") .. "\0" .. dict_name
+                    if type(owner_dir) == "string" and owner_dir ~= ""
+                        and not seen_owner_names[owner_key] then
+                        seen_owner_names[owner_key] = true
+                        reader_dictionary.data_dir = owner_dir
+                        local ok_reader, reader_results = pcall(function()
+                            return reader_dictionary:startSdcv(
+                                query_words[1],
+                                { dict_name },
+                                exact == false
+                            )
+                        end)
+                        reader_dictionary.data_dir = original_data_dir
+                        if not ok_reader then
+                            bridge_failed = true
+                        elseif type(reader_results) == "table" then
+                            for k = 1, #reader_results do
+                                local item = reader_results[k]
+                                if type(item) == "table" then
+                                    if item.no_result == true then
+                                        no_result_marker = true
+                                    else
+                                        local name = tostring(item.dict or "")
+                                        local word = tostring(item.word or query_words[1])
+                                        local definition = tostring(item.definition or "")
+                                        if name == "" then
+                                            no_dict_marker = true
+                                        elseif definition ~= "" then
+                                            local key = name .. "\0" .. word .. "\0" .. definition
+                                            if not seen[key] then
+                                                seen[key] = true
+                                                results[#results + 1] = {
+                                                    dict = name,
+                                                    word = word,
+                                                    definition = definition,
+                                                }
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            reader_dictionary.data_dir = original_data_dir
+            if not bridge_failed then
+                if #results > 0 then
+                    self.lookup_cache = self.lookup_cache or {}
+                    self.lookup_cache_order = self.lookup_cache_order or {}
+                    self.lookup_cache[cache_key] = { results = results, err = nil }
+                    self.lookup_cache_order[#self.lookup_cache_order + 1] = cache_key
+                    while #self.lookup_cache_order > self.lookup_cache_size do
+                        local oldest = table.remove(self.lookup_cache_order, 1)
+                        self.lookup_cache[oldest] = nil
+                    end
+                    return results, nil
+                end
+                if no_dict_marker then
+                    return {}, "no_dict_dirs"
+                end
+                if no_result_marker then
+                    return {}, "no_results"
+                end
+                return {}, "no_results"
+            end
+        end
     end
 
     local dirs = self:getDataDirs()

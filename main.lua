@@ -185,7 +185,7 @@ local function getDisabledDicts()
 end
 
 local ZhDict = WidgetContainer:extend{
-    name = "zhdict",
+    name = "pocketdictionary",
     is_doc_only = false,
     pretty_name = l10n("Pocket Dictionary"),
 }
@@ -360,6 +360,7 @@ function ZhDict:onZhDictOpen(initial_query)
             backend.data_dirs = nil
             backend.dictionary_dir = koreader_dict_dir
         end
+        backend.reader_dictionary = reader_dictionary
         local win = ZhDictWindow:new{
             plugin_dir = PLUGIN_DIR,
             converter = getSharedConverter(),
@@ -387,13 +388,17 @@ function ZhDict:onZhDictOpen(initial_query)
     end)
     if not ok then
         local ok_log, logger = pcall(require, "logger")
+        local short_err = tostring(err or "unknown error")
+        if #short_err > 3000 then
+            short_err = short_err:sub(1, 3000) .. "\n..."
+        end
         if ok_log and logger and logger.err then
-            logger.err("zhdict: failed to open dictionary window:", err)
+            logger.err("zhdict: failed to open dictionary window:", short_err)
         end
         local ok_msg, InfoMessage = pcall(require, "ui/widget/infomessage")
         if ok_msg and InfoMessage then
             UIManager:show(InfoMessage:new{
-                text = l10n("Pocket Dictionary") .. "\n" .. tostring(err),
+                text = l10n("Pocket Dictionary") .. "\n" .. short_err,
             })
         end
         return false

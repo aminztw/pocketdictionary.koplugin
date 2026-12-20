@@ -26,6 +26,9 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 
 local Screen = Device.screen
+local function isAndroidDevice()
+    return Device.isAndroid and Device:isAndroid()
+end
 
 local DIRECTION_ORDER = { "both", "s2t", "t2s" }
 local DISPLAY_SCRIPT_ORDER = { "raw", "trad", "simp" }
@@ -580,7 +583,7 @@ function ZhDictWindow:submitInlineSearch()
         self:closeInlineKeyboard()
         if self.view_mode == "result"
             and self.last_exact
-            and not self.last_error
+            and (not self.last_error or self.last_error == "no_results")
             and #self.results == 0
             and self.current_query == trimmed then
             self:performLookup(trimmed, false, { push_stack = false })
@@ -610,6 +613,9 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
         Screen:scaleBySize(20),
         inner_budget - btn_total_w - reserved_clear_w - input_pad * 2
     )
+    if isAndroidDevice() then
+        input_w = math.min(input_w, math.max(Screen:scaleBySize(80), pill_w - btn_total_w - reserved_clear_w))
+    end
     self.last_search_pill_layout = {
         outer_w = pill_w,
         inner_w = inner_budget,
@@ -633,6 +639,9 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
                 padding = input_pad,
                 margin = 0,
                 parent = self,
+                height = isAndroidDevice()
+                    and math.max(Screen:scaleBySize(44), sizes.ui_px + Screen:scaleBySize(20))
+                    or nil,
                 enter_callback = function()
                     self:submitInlineSearch()
                 end,
@@ -683,6 +692,22 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
         end
         items[#items + 1] = search_btn
         inner = HorizontalGroup:new(items)
+        if isAndroidDevice() and (not inner or widgetHeight(inner, 0) <= 0) then
+            local open_search = function()
+                self:openSearchInput(initial_text or "")
+            end
+            inner = Button:new{
+                text = (initial_text ~= "" and initial_text) or self:t("Tap to search"),
+                text_font_face = ui_face_name,
+                text_font_size = sizes.ui_px,
+                width = math.max(Screen:scaleBySize(80), pill_w - Screen:scaleBySize(40)),
+                height = math.max(Screen:scaleBySize(44), sizes.ui_px + Screen:scaleBySize(20)),
+                bordersize = 0,
+                padding_v = Screen:scaleBySize(8),
+                padding_h = Screen:scaleBySize(8),
+                callback = open_search,
+            }
+        end
     else
         local search_text = (initial_text and initial_text ~= "")
             and string.format(self:t("%s (%s)"), initial_text, self:t("Tap to edit"))
@@ -748,10 +773,24 @@ function ZhDictWindow:openDictQuickSwitch()
     local items = {
         { label = self:t("All dictionaries"), dict_name = nil },
     }
+    local ordered = {}
     for i = 1, #installed do
+        ordered[#ordered + 1] = installed[i]
+    end
+    table.sort(ordered, function(a, b)
+        local pa = self:bundledDictionaryPriority(a)
+        local pb = self:bundledDictionaryPriority(b)
+        if pa ~= pb then
+            return pa < pb
+        end
+        local la = self:catalogAliasFor(a) or self:displayDictionaryName(a)
+        local lb = self:catalogAliasFor(b) or self:displayDictionaryName(b)
+        return la:lower() < lb:lower()
+    end)
+    for i = 1, #ordered do
         items[#items + 1] = {
-            label = self:catalogAliasFor(installed[i]) or self:displayDictionaryName(installed[i]),
-            dict_name = installed[i],
+            label = self:catalogAliasFor(ordered[i]) or self:displayDictionaryName(ordered[i]),
+            dict_name = ordered[i],
         }
     end
 
@@ -879,6 +918,30 @@ function ZhDictWindow:isBuiltInDictionary(name)
     return false
 end
 
+function ZhDictWindow:bundledDictionaryPriority(name)
+    if not self.dict_mgr or not self.dict_mgr.scan then
+        return 100
+    end
+    local scanned = self._dictionary_scan_cache
+    if not scanned then
+        scanned = self.dict_mgr:scan()
+        self._dictionary_scan_cache = scanned
+    end
+    for i = 1, #scanned do
+        local entry = scanned[i]
+        if entry.is_builtin and entry.name == name then
+            local folder = (entry.dir or ""):match("([^/]+)$")
+            if folder == "moedict" then return 1
+            elseif folder == "moedict-concised" then return 2
+            elseif folder == "moedict-mini" then return 3
+            elseif folder == "moedict-idioms" then return 4
+            end
+            return 50
+        end
+    end
+    return 100
+end
+
 function ZhDictWindow:activeDictLabel()
     local opts = self.get_options()
     if type(opts.active_dict) == "string" and opts.active_dict ~= "" then
@@ -983,10 +1046,25 @@ function ZhDictWindow:performLookup(text, exact, lookup_opts)
         results = {}
         err = "all_dicts_disabled"
     else
-        results, err = self.backend:lookupWords(words, {
-            exact = is_exact,
-            enabled_dicts = enabled_dicts,
-        })
+        local ok_lookup, lookup_results, lookup_err = pcall(function()
+            return self.backend:lookupWords(words, {
+                exact = is_exact,
+                enabled_dicts = enabled_dicts,
+            })
+        end)
+        if ok_lookup then
+            results, err = lookup_results, lookup_err
+            if err == "no_results" then
+                err = nil
+            end
+        else
+            results = {}
+            err = "lookup_error"
+            local ok_log, logger = pcall(require, "logger")
+            if ok_log and logger and logger.err then
+                logger.err("zhdict: lookup failed:", lookup_results)
+            end
+        end
     end
 
     if lookup_opts.push_stack ~= false and self.current_query and self.current_query ~= "" and self.current_query ~= trimmed then
@@ -1095,15 +1173,28 @@ function ZhDictWindow:openSearchInput(initial_text)
         end,
     }
 
-    dialog = InputDialog:new{
-        title = title,
-        input = prefill,
-        input_hint = self:t("Input word..."),
-        buttons = { row },
-    }
-    UIManager:show(dialog)
+    local ok_dialog, created = pcall(function()
+        return InputDialog:new{
+            title = title,
+            input = prefill,
+            input_hint = self:t("Input word..."),
+            buttons = { row },
+        }
+    end)
+    if not ok_dialog or not created then
+        self:showInfo("Search input failed: " .. tostring(created), 5)
+        return
+    end
+    dialog = created
+    local ok_show = pcall(function()
+        UIManager:show(dialog)
+    end)
+    if not ok_show then
+        self:showInfo("Search input could not open.", 5)
+        return
+    end
     if dialog.onShowKeyboard then
-        dialog:onShowKeyboard()
+        pcall(function() dialog:onShowKeyboard() end)
     end
 end
 
@@ -1821,6 +1912,13 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
                 end,
             } },
         }
+        rows[#rows + 1] = { {
+            text = self:t("Data and license"),
+            callback = function()
+                UIManager:close(dialog)
+                self:openDataLicensePage()
+            end,
+        } }
         if #deletable_entries > 0 then
             rows[#rows + 1] = { {
                 text = self:t("Delete external dictionary"),
@@ -1837,6 +1935,70 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
         UIManager:show(dialog)
     end
     UIManager:show(picker)
+end
+
+function ZhDictWindow:openDataLicensePage()
+    local ok, TextViewer = pcall(require, "ui/widget/textviewer")
+    if not ok or not TextViewer then
+        self:showInfo(self:t("Data and license"), 3)
+        return
+    end
+    local body = table.concat({
+        "教育部國語辭典資料與授權",
+        "",
+        "官方索引更新：2026-10-1（民國 115-10-1）",
+        "資料版本與出版期次是不同概念。",
+        "",
+        "教育部重編國語辭典修訂本（萌典）",
+        "資料版：2015_20260929",
+        "版次：臺灣學術網路第六版（中華民國 110 年 11 月）",
+        "規模：約 161,182 字頭",
+        "",
+        "國語辭典簡編本",
+        "資料版：2014_20260929",
+        "版次：臺灣學術網路第三版（中華民國 110 年 11 月）",
+        "規模：約 44,445 字頭",
+        "",
+        "國語小字典",
+        "資料版：2019_20260929",
+        "版次：臺灣學術網路第四版（中華民國 110 年 7 月）",
+        "規模：約 4,311 字頭",
+        "",
+        "成語典",
+        "資料版：2020_20260929",
+        "規模：5,489 條成語",
+        "",
+        "授權",
+        "創用 CC 姓名標示－禁止改作 臺灣 3.0",
+        "授權標示：CC BY-ND 3.0 TW",
+        "條目資料不得改寫、刪節、轉簡體或重新標成 GPL。",
+        "程式碼採 GPL，不代表教育部字典資料採同一授權。",
+        "",
+        "官方資料索引",
+        "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/index.html",
+    }, "\n")
+    local viewer
+    viewer = TextViewer:new{
+        title = self:t("Data and license"),
+        text = body,
+        width = math.floor(Screen:getWidth() * 0.92),
+        height = math.floor(Screen:getHeight() * 0.86),
+        show_menu = false,
+        buttons_table = {
+            { {
+                text = self:t("Back"),
+                callback = function()
+                    if viewer.onClose then
+                        viewer:onClose()
+                    else
+                        UIManager:close(viewer)
+                    end
+                    self:openDictionaryPicker(true)
+                end,
+            } },
+        },
+    }
+    UIManager:show(viewer)
 end
 
 function ZhDictWindow:uiLangLabel(code)
@@ -2310,6 +2472,15 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         lines[#lines + 1] = self:t("No StarDict dictionaries found in data/dict.")
     elseif self.last_error == "all_dicts_disabled" then
         lines[#lines + 1] = self:t("All dictionaries are disabled.")
+    elseif self.last_error == "no_results" then
+        if self.current_query and self.current_query ~= "" then
+            lines[#lines + 1] = string.format(self:t('No match in "%s" for "%s"'), self:activeDictLabel(), self.current_query)
+        else
+            lines[#lines + 1] = self:t("No match found in this dictionary")
+        end
+    elseif self.last_error == "lookup_error" then
+        lines[#lines + 1] = self:t("Lookup crashed. Please rescan dictionaries and try again.")
+        lines[#lines + 1] = self:t("If it repeats, copy the KOReader crash log for diagnosis.")
     elseif self.last_error and self.last_error ~= "" then
         lines[#lines + 1] = self:t("Failed to run sdcv lookup.")
         lines[#lines + 1] = tostring(self.last_error)
@@ -2328,7 +2499,8 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("We also tried"), table.concat(self.searched_words, " / "))
     end
 
-    if self.last_exact and not self.last_error then
+    if self.last_exact
+        and (not self.last_error or self.last_error == "no_results") then
         lines[#lines + 1] = ""
         lines[#lines + 1] = self:t("Tap Search again for similar words, or try another dictionary.")
     end
@@ -2366,10 +2538,24 @@ function ZhDictWindow:buildDictEntries()
     local entries = {
         { label = self:t("All dictionaries"), dict_name = nil },
     }
+    local ordered = {}
     for i = 1, #installed do
+        ordered[#ordered + 1] = installed[i]
+    end
+    table.sort(ordered, function(a, b)
+        local pa = self:bundledDictionaryPriority(a)
+        local pb = self:bundledDictionaryPriority(b)
+        if pa ~= pb then
+            return pa < pb
+        end
+        local la = self:catalogAliasFor(a) or self:displayDictionaryName(a)
+        local lb = self:catalogAliasFor(b) or self:displayDictionaryName(b)
+        return la:lower() < lb:lower()
+    end)
+    for i = 1, #ordered do
         entries[#entries + 1] = {
-            label = self:catalogAliasFor(installed[i]) or self:displayDictionaryName(installed[i]),
-            dict_name = installed[i],
+            label = self:catalogAliasFor(ordered[i]) or self:displayDictionaryName(ordered[i]),
+            dict_name = ordered[i],
         }
     end
     return entries
@@ -2524,6 +2710,8 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         if self.dict_mgr and self.dict_mgr.hasBundledMoedict
             and self.dict_mgr:hasBundledMoedict() then
             empty_text = self:t("Bundled Moedict: 161k entries, with pronunciation, definitions, examples, synonyms and antonyms. Ready to use offline.")
+        elseif isAndroidDevice() then
+            empty_text = self:t("No dictionaries found. The plugin will scan the built-in plugin dictionaries and KOReader data/dict directories.")
         end
         local empty_msg = TextBoxWidget:new{
             text = empty_text,
@@ -2534,6 +2722,25 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         }
         items[#items + 1] = empty_msg
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(18) }
+        if isAndroidDevice() then
+            local android_search_button = Button:new{
+                text = self:t("Tap to search"),
+                text_font_face = ui_face_name,
+                text_font_size = sizes.ui_px,
+                width = math.max(Screen:scaleBySize(180), math.floor(inner_w * 0.72)),
+                height = math.max(Screen:scaleBySize(48), sizes.ui_px + Screen:scaleBySize(22)),
+                bordersize = Screen:scaleBySize(1),
+                margin = 0,
+                padding_v = Screen:scaleBySize(10),
+                padding_h = Screen:scaleBySize(12),
+                show_parent = self,
+                callback = function()
+                    self:openSearchInput("")
+                end,
+            }
+            items[#items + 1] = android_search_button
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(18) }
+        end
         local help_btn = FrameContainer:new{
             radius = Screen:scaleBySize(18),
             bordersize = Screen:scaleBySize(1),
@@ -3146,7 +3353,8 @@ function ZhDictWindow:buildFooterButtons(body_h)
         end
 
         local row = {}
-        if self.last_exact and self.current_query and not self.last_error then
+        if self.last_exact and self.current_query
+            and (not self.last_error or self.last_error == "no_results") then
             row[#row + 1] = {
                 text = self:t("Find similar"),
                 callback = function()
@@ -3274,7 +3482,7 @@ function ZhDictWindow:openOverflowMenu()
                 {
                     id = "exit",
                     align = "left",
-                    text = self:t("Exit LexReader"),
+                    text = self:t("Exit Pocket Dictionary"),
                     callback = function()
                         UIManager:close(menu)
                         self:closeWindow()
