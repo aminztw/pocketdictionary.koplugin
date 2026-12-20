@@ -57,6 +57,12 @@
   <sub>實際搜尋首頁截圖；字體、間距與按鈕版面會依設備與設定調整。</sub>
 </p>
 
+<p align="center">
+  <img src="docs/images/kindle-pocket-dictionary-result.png" width="520" alt="Pocket Dictionary 實際查詢結果截圖">
+  <br>
+  <sub>實際查詢「圖書館」的結果頁截圖；釋義與欄位會依字典內容調整。</sub>
+</p>
+
 ### 新增其他字典
 
 外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在 **「管理字典 → 下載字典」** 選取官方字典；也可以把含 `.ifo`、`.idx`、`.dict.dz` 的字典資料夾放到：
