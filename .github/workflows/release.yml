@@ -23,7 +23,7 @@ jobs:
 
       - name: Run Lua syntax checks and unit tests
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_ui.lua; do
             luajit -bl "$f" /dev/null
           done
           luajit spec/zhdict_converter_spec.lua
@@ -39,9 +39,12 @@ jobs:
             zhdict_converter.lua \
             zhdict_sdcv.lua \
             zhdict_history.lua \
+            zhdict_fonts.lua \
+            zhdict_dictmgr.lua \
             zhdict_ui.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
+            resources \
             LICENSE \
             DICTIONARY_CREDITS.md \
             licenses \
@@ -60,12 +63,53 @@ jobs:
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_converter.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_sdcv.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_history.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_fonts.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_dictmgr.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_ui.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_tables.tsv'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/resources/zhdict_emblem.svg'
           if unzip -l dist/zhdict.koplugin.zip | grep -qE 'zhdict\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
             echo "Unexpected development or metadata files found in zip"
             exit 1
           fi
+
+      - name: Package zhdict.koplugin-with-moedict.zip
+        run: |
+          python3 tools/build_moe_official_stardict.py --dataset revised --output-root dist/zhdict.koplugin/dicts
+          (
+            cd dist
+            zip -r zhdict.koplugin-with-moedict.zip zhdict.koplugin
+            sha256sum zhdict.koplugin-with-moedict.zip > zhdict.koplugin-with-moedict.zip.sha256
+            sha256sum -c zhdict.koplugin-with-moedict.zip.sha256
+          )
+          unzip -l dist/zhdict.koplugin-with-moedict.zip | grep -q 'zhdict.koplugin/dicts/moedict/moedict.ifo'
+          unzip -l dist/zhdict.koplugin-with-moedict.zip | grep -q 'zhdict.koplugin/dicts/moedict/moedict.idx'
+          unzip -l dist/zhdict.koplugin-with-moedict.zip | grep -q 'zhdict.koplugin/dicts/moedict/moedict.dict.dz'
+          unzip -l dist/zhdict.koplugin-with-moedict.zip | grep -q 'zhdict.koplugin/dicts/moedict/MOE_USAGE_INSTRUCTIONS.odt'
+          if unzip -l dist/zhdict.koplugin-with-moedict.zip | grep -qE 'zhdict\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
+            echo "Unexpected development or metadata files found in with-moedict zip"
+            exit 1
+          fi
+
+      - name: Package zhdict.koplugin-with-all-moe-dicts.zip
+        run: |
+          python3 tools/build_moe_official_stardict.py --dataset mini --output-root dist/zhdict.koplugin/dicts
+          python3 tools/build_moe_official_stardict.py --dataset concised --output-root dist/zhdict.koplugin/dicts
+          python3 tools/build_moe_official_stardict.py --dataset idioms --output-root dist/zhdict.koplugin/dicts
+          (
+            cd dist
+            zip -r zhdict.koplugin-with-all-moe-dicts.zip zhdict.koplugin
+            sha256sum zhdict.koplugin-with-all-moe-dicts.zip > zhdict.koplugin-with-all-moe-dicts.zip.sha256
+            sha256sum -c zhdict.koplugin-with-all-moe-dicts.zip.sha256
+          )
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict/moedict.ifo'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-mini/moedict_mini.ifo'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-concised/moedict_concised.ifo'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-idioms/moedict_idioms.ifo'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict/MOE_USAGE_INSTRUCTIONS.odt'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-mini/MOE_USAGE_INSTRUCTIONS.odt'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-concised/MOE_USAGE_INSTRUCTIONS.odt'
+          unzip -l dist/zhdict.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-idioms/MOE_USAGE_INSTRUCTIONS.odt'
 
       - name: Upload workflow artifact
         if: github.event_name == 'workflow_dispatch'
@@ -76,6 +120,10 @@ jobs:
           path: |
             dist/zhdict.koplugin.zip
             dist/zhdict.koplugin.zip.sha256
+            dist/zhdict.koplugin-with-moedict.zip
+            dist/zhdict.koplugin-with-moedict.zip.sha256
+            dist/zhdict.koplugin-with-all-moe-dicts.zip
+            dist/zhdict.koplugin-with-all-moe-dicts.zip.sha256
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -84,25 +132,37 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           NOTES=$(cat <<'EOF'
-          ## 中文查詞支援外掛（Chinese Dictionary Lookup Support Plugin）
+          ## LexReader — 隨身辭典（Standalone Offline Dictionary Plugin for KOReader）
+
+          ### 下載版本 / Downloads
+          - **`zhdict.koplugin.zip`**：輕量外掛本體（約 200 KB，使用你已安裝於 `data/dict/` 的 StarDict 字典）。
+          - **`zhdict.koplugin-with-moedict.zip`**：含教育部最新版《重編國語辭典修訂本》。
+          - **`zhdict.koplugin-with-all-moe-dicts.zip`**：含修訂本、小字典、簡編本與成語典四份教育部完整資料。
 
           ### 安裝方式 / Installation
-          1. 下載下方 **`zhdict.koplugin.zip`** 並解壓縮。
+          1. 下載上方任一壓縮檔並解壓縮。
           2. 將整個 `zhdict.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
              - **Kindle**：`koreader/plugins/zhdict.koplugin/`
              - **Kobo**：`.adds/koreader/plugins/zhdict.koplugin/`
              - **Android**：`/sdcard/koreader/plugins/zhdict.koplugin/`
-          3. 重新啟動 KOReader，即可從 **⚙ 工具 → 中文辭典**（或綁定手勢）開啟獨立全螢幕離線中文辭典。
+          3. 重新啟動 KOReader，即可從 **🔍 搜尋 → 隨身辭典**、閱讀反白選單或綁定手勢開啟獨立全螢幕離線隨身辭典。
 
           ---
 
-          Download **`zhdict.koplugin.zip`**, extract `zhdict.koplugin/` into your KOReader `plugins/` folder, restart KOReader, and open **Tools → Chinese Dictionary** (make sure at least one StarDict Chinese dictionary is installed).
+          教育部字典內文著作權屬中華民國教育部所有，採創用CC 姓名標示－禁止改作 臺灣3.0版（CC BY-ND 3.0 TW）釋出；各字典附完整官方使用說明。詳細版本、授權與來源請見 `DICTIONARY_CREDITS.md`。
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 --clobber
+            gh release upload "${TAG}" \
+              dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 \
+              dist/zhdict.koplugin-with-moedict.zip dist/zhdict.koplugin-with-moedict.zip.sha256 \
+              dist/zhdict.koplugin-with-all-moe-dicts.zip dist/zhdict.koplugin-with-all-moe-dicts.zip.sha256 \
+              --clobber
           else
-            gh release create "${TAG}" dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 \
+            gh release create "${TAG}" \
+              dist/zhdict.koplugin.zip dist/zhdict.koplugin.zip.sha256 \
+              dist/zhdict.koplugin-with-moedict.zip dist/zhdict.koplugin-with-moedict.zip.sha256 \
+              dist/zhdict.koplugin-with-all-moe-dicts.zip dist/zhdict.koplugin-with-all-moe-dicts.zip.sha256 \
               --title "${TAG}" \
               --notes "${NOTES}"
           fi

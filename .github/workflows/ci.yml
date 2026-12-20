@@ -20,7 +20,7 @@ jobs:
 
       - name: Syntax check Lua runtime files
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_ui.lua; do
             echo "Checking $f"
             luajit -bl "$f" /dev/null
           done
@@ -30,6 +30,11 @@ jobs:
 
       - name: Run plugin integration tests
         run: luajit spec/zhdict_plugin_spec.lua
+
+      - name: Check dictionary builder scripts
+        run: |
+          python3 -m py_compile tools/build_moedict_stardict.py tools/build_moe_official_stardict.py
+          python3 tools/build_moe_official_stardict.py --help >/dev/null
 
       - name: Test zip packaging
         run: |
@@ -41,9 +46,12 @@ jobs:
             zhdict_converter.lua \
             zhdict_sdcv.lua \
             zhdict_history.lua \
+            zhdict_fonts.lua \
+            zhdict_dictmgr.lua \
             zhdict_ui.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
+            resources \
             LICENSE \
             DICTIONARY_CREDITS.md \
             licenses \
@@ -62,8 +70,11 @@ jobs:
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_converter.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_sdcv.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_history.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_fonts.lua'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_dictmgr.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_ui.lua'
           unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_tables.tsv'
+          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/resources/zhdict_emblem.svg'
           if unzip -l dist/zhdict.koplugin.zip | grep -qE 'zhdict\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
             echo "Unexpected development or metadata files found in zip"
             exit 1
