@@ -501,10 +501,8 @@ describe("zhdict sdcv backend", function()
         package.preload["device"] = function() return android_device end
         package.loaded["android"] = { nativeLibraryDir = "/data/app/lib/arm64" }
         package.preload["android"] = nil
-        assert.are.equal(
-            "LD_LIBRARY_PATH='/data/app/lib/arm64' sdcv --list-dicts",
-            SdcvBackend.prepareCommand("sdcv --list-dicts")
-        )
+        assert.are.equal("LD_LIBRARY_PATH='/data/app/lib/arm64' sdcv --list-dicts",
+            SdcvBackend.prepareCommand("sdcv --list-dicts"))
 
         _G.G_defaults = prev_defaults
         package.loaded["libs/libkoreader-lfs"] = prev_lfs_loaded
@@ -513,6 +511,115 @@ describe("zhdict sdcv backend", function()
         package.preload["device"] = prev_device_preload
         package.loaded["android"] = prev_android_loaded
         package.preload["android"] = prev_android_preload
+    end)
+
+    it("uses KOReader ReaderDictionary.startSdcv for Android lookups", function()
+        local prev_device_loaded = package.loaded["device"]
+        local prev_device_preload = package.preload["device"]
+        local prev_lfs_loaded = package.loaded["libs/libkoreader-lfs"]
+        local prev_lfs_preload = package.preload["libs/libkoreader-lfs"]
+        local android_device = { isAndroid = function() return true end }
+        package.loaded["device"] = android_device
+        package.preload["device"] = function() return android_device end
+
+        local fake_lfs = {
+            attributes = function(path, field)
+                if field == "mode" and path == "/fake/plugin/dicts" then
+                    return "directory"
+                end
+                return nil
+            end,
+            dir = function(path)
+                assert.are.equal("/fake/plugin/dicts", path)
+                local iter = function(_state)
+                    return nil
+                end
+                return iter, nil
+            end,
+        }
+        package.loaded["libs/libkoreader-lfs"] = fake_lfs
+        package.preload["libs/libkoreader-lfs"] = function() return fake_lfs end
+
+        local listed_backend = SdcvBackend:new{
+            plugin_dir = "/fake/plugin",
+            data_dirs = {},
+            reader_dictionary = {
+                enabled_dict_names = { "萌典", "教育部成語典" },
+            },
+        }
+        local listed = listed_backend:listDictionaries(true)
+        assert.are.equal(2, #listed)
+        assert.are.equal("萌典", listed[1])
+        assert.are.equal("教育部成語典", listed[2])
+
+        local calls = {}
+        local reader_dictionary = {
+            data_dir = "/original/dict",
+            startSdcv = function(_, word, dict_names, fuzzy)
+                calls[#calls + 1] = {
+                    word = word,
+                    dict_names = dict_names,
+                    fuzzy = fuzzy,
+                    data_dir = _.data_dir,
+                }
+                return {
+                    { dict = "萌典", word = "圖書館", definition = "收藏圖書的地方" },
+                    { dict = "萌典", word = "圖書館", definition = "收藏圖書的地方" },
+                }
+            end,
+        }
+        local backend = SdcvBackend:new{
+            data_dirs = {},
+            reader_dictionary = reader_dictionary,
+        }
+        backend.dict_dirs = {
+            ["萌典"] = { "/plugin/dicts/moedict" },
+        }
+        backend.cached_dicts = { "萌典" }
+        local results, err = backend:lookupWords({ "图书馆" }, {
+            exact = true,
+            enabled_dicts = { "萌典" },
+        })
+        assert.is_nil(err)
+        assert.are.equal(1, #results)
+        assert.are.equal("萌典", results[1].dict)
+        assert.are.equal("图书馆", calls[1].word)
+        assert.is_false(calls[1].fuzzy)
+        assert.are.equal("萌典", calls[1].dict_names[1])
+        assert.are.equal("/plugin/dicts/moedict", calls[1].data_dir)
+        assert.are.equal("/original/dict", reader_dictionary.data_dir)
+
+        local cached_results, cached_err = backend:lookupWords({ "图书馆" }, {
+            exact = true,
+            enabled_dicts = { "萌典" },
+        })
+        assert.is_nil(cached_err)
+        assert.are.equal(1, #cached_results)
+        assert.are.equal(1, #calls, "Android lookup results must remain cached")
+
+        reader_dictionary.startSdcv = function()
+            return {
+                { dict = "", word = "字", definition = "No dictionaries installed." },
+            }
+        end
+        backend:clearLookupCache()
+        local _, no_dict_err = backend:lookupWords({ "字" }, { exact = true })
+        assert.are.equal("no_dict_dirs", no_dict_err)
+
+        reader_dictionary.startSdcv = function()
+            return {
+                { dict = "Not available", word = "字", definition = "No results.", no_result = true },
+            }
+        end
+        backend:clearLookupCache()
+        local no_results, no_result_err = backend:lookupWords({ "字" }, { exact = true })
+        assert.are.equal(0, #no_results)
+        assert.are.equal("no_results", no_result_err)
+
+        package.loaded["device"] = prev_device_loaded
+        package.preload["device"] = prev_device_preload
+        package.loaded["libs/libkoreader-lfs"] = prev_lfs_loaded
+        package.preload["libs/libkoreader-lfs"] = prev_lfs_preload
     end)
 
     it("deduplicates directory aliases/inodes and routes lookups only to owning directories", function()
@@ -823,6 +930,7 @@ describe("zhdict standalone plugin", function()
         fake_store.language = "zh_TW"
         fake_store.zhdict_ui_lang = nil
         local meta = dofile(root_dir .. "/_meta.lua")
+        assert.is_nil(meta.name, "KOReader derives the plugin ID from the package folder")
         assert.are.equal("隨身辭典", meta.fullname)
         assert(type(meta.description) == "string" and #meta.description > 0)
 
@@ -839,14 +947,14 @@ describe("zhdict standalone plugin", function()
         assert.are.equal('"foo"에서 "bar"을(를) 찾을 수 없습니다', string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
 
         fake_store.language = "en"
-        assert.are.equal("LexReader", l10n("Pocket Dictionary"))
+        assert.are.equal("Pocket Dictionary", l10n("Pocket Dictionary"))
         assert.are.equal('No match in "MoeDict" for "foo"', string.format(l10n('No match in "%s" for "%s"'), "MoeDict", "foo"))
         assert.are.equal('Re-lookup "foo"', string.format(l10n('Re-lookup "%s"'), "foo"))
 
         -- Explicit per-plugin UI language override takes priority over KOReader system language
         fake_store.language = "zh_TW"
         fake_store.zhdict_ui_lang = "en"
-        assert.are.equal("LexReader", l10n("Pocket Dictionary"))
+        assert.are.equal("Pocket Dictionary", l10n("Pocket Dictionary"))
         fake_store.zhdict_ui_lang = "ja"
         assert.are.equal("ポケット辞典", l10n("Pocket Dictionary"))
         fake_store.zhdict_ui_lang = "ko"
@@ -878,6 +986,7 @@ describe("zhdict standalone plugin", function()
         }
         local p2 = ZhDict:new{}
 
+        assert.are.equal("pocketdictionary", p1.name)
         assert.is_false(language_support_called, "must not register with LanguageSupport")
         assert.is_false(p1.is_doc_only, "must load in FileManager and Reader")
         assert.is_true(registered_actions.zhdict_open ~= nil, "must register Dispatcher action")
@@ -1042,6 +1151,8 @@ describe("zhdict standalone plugin", function()
         assert.are.equal("home", win.view_mode)
         assert.is_false(win.search_bar_shown, "minimalist home must hide duplicate top search bar")
         assert.is_true(win.inline_input ~= nil, "minimalist home must embed inline InputText")
+        assert.is_true(win.inline_input and win.inline_input.focused == false,
+            "inline search must start unfocused")
         assert.are.equal("英文詞典（英文→英文）", win:displayDictionaryName("eng-eng"))
         assert.are.equal("WordNet", win:displayDictionaryName("WordNet"))
         assert.is_true(win.emblem_widget ~= nil, "minimalist home must render SVG emblem widget")
@@ -1052,6 +1163,11 @@ describe("zhdict standalone plugin", function()
         assert.is_true(win.last_footer_docked, "home footer must be docked to the screen bottom")
         assert.are.equal(1448, win.last_footer_dock_height)
         assert.is_true(win.last_footer_separator_docked, "footer separator must dock with the footer")
+        win:openDataLicensePage()
+        local license_viewer = shown_widgets[#shown_widgets]
+        assert.are.equal("textviewer", license_viewer._kind)
+        assert(license_viewer.text:find("教育部國語辭典資料與授權", 1, true))
+        assert(license_viewer.text:find("CC BY-ND 3.0", 1, true))
         win:openOverflowMenu()
         local overflow_menu = shown_widgets[#shown_widgets]
         assert.are.equal(3, #overflow_menu.buttons)
@@ -1081,11 +1197,53 @@ describe("zhdict standalone plugin", function()
         assert.are.equal(2, #win.results)
 
         -- Quick dictionary switcher changes active_dict cleanly without forcing InputDialog popup
+        win.dict_mgr = {
+            scan = function()
+                return {
+                    { name = "教育部成語典", is_builtin = true, dir = "/fake/plugin/dicts/moedict-idioms" },
+                    { name = "教育部重編國語辭典修訂本（萌典）", is_builtin = true, dir = "/fake/plugin/dicts/moedict" },
+                    { name = "教育部國語小字典", is_builtin = true, dir = "/fake/plugin/dicts/moedict-mini" },
+                    { name = "教育部國語辭典簡編本", is_builtin = true, dir = "/fake/plugin/dicts/moedict-concised" },
+                }
+            end,
+        }
+        assert.are.equal(1, win:bundledDictionaryPriority("教育部重編國語辭典修訂本（萌典）"))
+        assert.are.equal(2, win:bundledDictionaryPriority("教育部國語辭典簡編本"))
+        assert.are.equal(3, win:bundledDictionaryPriority("教育部國語小字典"))
+        assert.are.equal(4, win:bundledDictionaryPriority("教育部成語典"))
         win:openDictQuickSwitch()
         local quick_dlg = shown_widgets[#shown_widgets]
-        quick_dlg.buttons[2][1].callback()
+        local moedict_row = nil
+        for i = 1, #quick_dlg.buttons do
+            local text = quick_dlg.buttons[i][1].text or ""
+            if text:find("萌典", 1, true) then
+                moedict_row = quick_dlg.buttons[i][1]
+                break
+            end
+        end
+        assert.is_true(moedict_row ~= nil, "quick switch must contain MoeDict")
+        moedict_row.callback()
         assert.are.equal("萌典", opts.active_dict)
         assert.are.equal("result", win.view_mode, "result-page dictionary switch should re-lookup")
+        local prev_last_error = win.last_error
+        local prev_current_query = win.current_query
+        local prev_results = win.results
+        local prev_result_index = win.result_index
+        local prev_last_exact = win.last_exact
+        win.last_error = "no_results"
+        win.current_query = "不存在的成語"
+        win.results = {}
+        win.last_exact = true
+        local no_results_body = win:buildResultBody(800, 800)
+        local no_results_text = no_results_body[1] and no_results_body[1].text
+        assert(no_results_text)
+        assert.is_nil(no_results_text:find("no_results", 1, true),
+            "no-results must be rendered as a normal no-match message")
+        win.last_error = prev_last_error
+        win.current_query = prev_current_query
+        win.results = prev_results
+        win.result_index = prev_result_index
+        win.last_exact = prev_last_exact
         assert.are.equal("英文詞典（英文→中文）",
             win:displayDictionaryName("eng-zho"))
 
@@ -1506,8 +1664,9 @@ describe("zhdict standalone plugin", function()
         local more_menu = shown_widgets[#shown_widgets]
         assert.are.equal("重新掃描字典", more_menu.buttons[1][1].text)
         assert.are.equal("全部啟用", more_menu.buttons[2][1].text)
-        assert.are.equal("刪除外部字典（會移除檔案）", more_menu.buttons[3][1].text)
-        more_menu.buttons[3][1].callback()
+        assert.are.equal("資料與授權", more_menu.buttons[3][1].text)
+        assert.are.equal("刪除外部字典（會移除檔案）", more_menu.buttons[4][1].text)
+        more_menu.buttons[4][1].callback()
         local del_menu = shown_widgets[#shown_widgets]
         assert(del_menu.buttons[2][1].text:find("CC-CEDICT", 1, true))
         del_menu.buttons[2][1].callback()
