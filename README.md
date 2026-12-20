@@ -56,7 +56,7 @@
 - **`pocketdictionary.koplugin-with-moedict.zip`**：含教育部最新版《重編國語辭典修訂本》。
 - **`pocketdictionary.koplugin-with-all-moe-dicts.zip`**：依序內建《教育部重編國語辭典修訂本》、《國語辭典簡編本》、《國語小字典》與《教育部成語典》，每本均附官方使用說明。
 
-1. 前往 [Releases](https://github.com/aminztw/zhdict.koplugin/releases/latest) 下載任一壓縮檔並解壓縮。
+1. 前往 [Releases](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) 下載任一壓縮檔並解壓縮。
 2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
    - **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
    - **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`
