@@ -27,7 +27,7 @@ MOEDICT_URL = (
     f"https://raw.githubusercontent.com/g0v/moedict-data/{MOEDICT_COMMIT}/dict-revised.json.xz"
 )
 DEFAULT_BOOKNAME = "萌典（教育部重編國語辭典修訂本）"
-DEFAULT_OUTPUT_DIR = pathlib.Path(__file__).resolve().parents[1] / "dist" / "zhdict.koplugin" / "dicts" / "moedict"
+DEFAULT_OUTPUT_DIR = pathlib.Path(__file__).resolve().parents[1] / "dist" / "pocketdictionary.koplugin" / "dicts" / "moedict"
 DICTZIP_CHLEN = 58315
 
 

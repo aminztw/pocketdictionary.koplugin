@@ -73,7 +73,7 @@ DATASETS = {
             "respub/download/dict_revised_2015_20260929.zip"
         ),
         "zip_member": "dict_revised_2015_20260929.xlsx",
-        "bookname": "萌典（教育部重編國語辭典修訂本）",
+        "bookname": "教育部重編國語辭典修訂本（萌典）",
         "dictionary": "moedict",
         "headword": "字詞名",
         "edition": "臺灣學術網路第六版（中華民國110年11月）",
@@ -350,7 +350,7 @@ def main() -> None:
     parser.add_argument(
         "--output-root",
         type=pathlib.Path,
-        default=pathlib.Path(__file__).resolve().parents[1] / "dist" / "zhdict.koplugin" / "dicts",
+        default=pathlib.Path(__file__).resolve().parents[1] / "dist" / "pocketdictionary.koplugin" / "dicts",
     )
     args = parser.parse_args()
     datasets = DATASETS if args.dataset == "all" else [args.dataset]

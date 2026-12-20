@@ -39,7 +39,7 @@ jobs:
       - name: Test zip packaging
         run: |
           rm -rf dist
-          mkdir -p dist/zhdict.koplugin
+          mkdir -p dist/pocketdictionary.koplugin
           cp -R \
             _meta.lua \
             main.lua \
@@ -55,27 +55,27 @@ jobs:
             LICENSE \
             DICTIONARY_CREDITS.md \
             licenses \
-            dist/zhdict.koplugin/
+            dist/pocketdictionary.koplugin/
 
           (
             cd dist
-            zip -r zhdict.koplugin.zip zhdict.koplugin
-            sha256sum zhdict.koplugin.zip > zhdict.koplugin.zip.sha256
-            sha256sum -c zhdict.koplugin.zip.sha256
+            zip -r pocketdictionary.koplugin.zip pocketdictionary.koplugin
+            sha256sum pocketdictionary.koplugin.zip > pocketdictionary.koplugin.zip.sha256
+            sha256sum -c pocketdictionary.koplugin.zip.sha256
           )
 
-          unzip -l dist/zhdict.koplugin.zip
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/main.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/_meta.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_converter.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_sdcv.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_history.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_fonts.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_dictmgr.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_ui.lua'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/zhdict_tables.tsv'
-          unzip -l dist/zhdict.koplugin.zip | grep -q 'zhdict.koplugin/resources/zhdict_emblem.svg'
-          if unzip -l dist/zhdict.koplugin.zip | grep -qE 'zhdict\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
+          unzip -l dist/pocketdictionary.koplugin.zip
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/main.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/_meta.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_converter.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_sdcv.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_history.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_fonts.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_tables.tsv'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/resources/zhdict_emblem.svg'
+          if unzip -l dist/pocketdictionary.koplugin.zip | grep -qE 'pocketdictionary\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
             echo "Unexpected development or metadata files found in zip"
             exit 1
           fi
