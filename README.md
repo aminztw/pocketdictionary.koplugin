@@ -52,9 +52,9 @@
 閱讀時也可以反白字詞，直接選擇 **「隨身辭典」**；常用者還可以在 KOReader 手勢管理或 QuickMenu 綁定開啟。
 
 <p align="center">
-  <img src="docs/images/kindle-pocket-dictionary.png" width="520" alt="Pocket Dictionary 查詢結果頁示例">
+  <img src="docs/images/kindle-pocket-dictionary.png" width="520" alt="Pocket Dictionary 實際首頁截圖">
   <br>
-  <sub>查詢結果頁示例；實際搜尋首頁、字體、間距與按鈕版面會依設備與設定調整。</sub>
+  <sub>實際搜尋首頁截圖；字體、間距與按鈕版面會依設備與設定調整。</sub>
 </p>
 
 ### 新增其他字典
