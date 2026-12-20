@@ -1764,17 +1764,26 @@ describe("zhdict dictionary manager", function()
             return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
         end
 
+        local function commandOutput(command)
+            local fh = assert(io.popen(command, "r"))
+            local output = fh:read("*a")
+            fh:close()
+            return output
+        end
+
+        local function commandSucceeded(command)
+            return commandOutput(command .. " >/dev/null 2>&1 && printf success") == "success"
+        end
+
         local fake_lfs = {
             currentdir = function() return tmp end,
             attributes = function(path, field)
                 local qp = shQuote(path)
                 if field == "mode" then
-                    if os.execute("test -d " .. qp .. " 2>/dev/null") == 0 then
-                        return "directory"
-                    elseif os.execute("test -f " .. qp .. " 2>/dev/null") == 0 then
-                        return "file"
-                    end
-                    return nil
+                    return commandOutput(
+                        "if test -d " .. qp .. " 2>/dev/null; then printf directory; "
+                            .. "elif test -f " .. qp .. " 2>/dev/null; then printf file; fi"
+                    ):match("^%S+$")
                 elseif field == "size" then
                     local fh = io.popen("wc -c < " .. qp .. " 2>/dev/null", "r")
                     if not fh then return nil end
@@ -1786,12 +1795,12 @@ describe("zhdict dictionary manager", function()
             end,
             symlinkattributes = function(path, field)
                 local qp = shQuote(path)
-                if field == "mode" and os.execute("test -L " .. qp .. " 2>/dev/null") == 0 then
+                if field == "mode" and commandSucceeded("test -L " .. qp) then
                     return "link"
                 end
-                if os.execute("test -d " .. qp .. " 2>/dev/null") == 0 then
+                if commandSucceeded("test -d " .. qp) then
                     return "directory"
-                elseif os.execute("test -f " .. qp .. " 2>/dev/null") == 0 then
+                elseif commandSucceeded("test -f " .. qp) then
                     return "file"
                 end
                 return nil
@@ -1812,10 +1821,10 @@ describe("zhdict dictionary manager", function()
                 end
             end,
             mkdir = function(path)
-                return os.execute("mkdir " .. shQuote(path)) == 0
+                return commandSucceeded("mkdir " .. shQuote(path))
             end,
             rmdir = function(path)
-                return os.execute("rmdir " .. shQuote(path)) == 0
+                return commandSucceeded("rmdir " .. shQuote(path))
             end,
         }
 
