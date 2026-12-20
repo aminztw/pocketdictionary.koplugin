@@ -4,12 +4,6 @@
 
 **Pocket Dictionary** 是可離線使用的全螢幕辭典外掛。找中文、英文、日文或你喜歡的其他語言，都不必離開閱讀器；沒有網路也能查，支援繁簡候選、詞形還原、歷史紀錄與收藏。
 
-<p align="center">
-  <img src="docs/images/kindle-pocket-dictionary.png" width="620" alt="Pocket Dictionary 在 Kindle 風格畫面中的搜尋介面">
-  <br>
-  <sub>精簡搜尋介面，適合手指、方向鍵與電子紙螢幕。</sub>
-</p>
-
 ## 為什麼值得安裝
 
 - **閱讀不中斷**：在書架、閱讀畫面或反白字詞時直接開啟，不必切換手機或連網搜尋。
@@ -56,6 +50,12 @@
 3. 透過結果中的「參見／也作／似／反」連結繼續查，或按星號加入收藏。
 
 閱讀時也可以反白字詞，直接選擇 **「隨身辭典」**；常用者還可以在 KOReader 手勢管理或 QuickMenu 綁定開啟。
+
+<p align="center">
+  <img src="docs/images/kindle-pocket-dictionary.png" width="520" alt="Pocket Dictionary 查詢結果頁示例">
+  <br>
+  <sub>查詢結果頁示例；實際搜尋首頁、字體、間距與按鈕版面會依設備與設定調整。</sub>
+</p>
 
 ### 新增其他字典
 
