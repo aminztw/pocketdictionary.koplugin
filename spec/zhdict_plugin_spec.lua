@@ -374,7 +374,7 @@ describe("zhdict sdcv backend", function()
             runner = function(cmd)
                 calls = calls + 1
                 assert(cmd:find("--list-dicts", 1, true))
-                return "Dictionary's name    Word count\n萌典國語辭典    162000\nCC-CEDICT    120000\n萌典國語辭典    162000\n"
+                return "Dictionary's name    Word count\n\\u840C\\u5178\\u570B\\u8A9E\\u8FAD\\u5178    162000\nCC-CEDICT    120000\n萌典國語辭典    162000\n"
             end,
         }
         local list1 = backend:listDictionaries()
@@ -388,6 +388,42 @@ describe("zhdict sdcv backend", function()
 
         backend:listDictionaries(true)
         assert.are.equal(2, calls, "force_refresh should re-run sdcv")
+
+        local tmp = ".zhdict_sdcv_ifo_test"
+        os.execute("rm -rf '" .. tmp .. "'")
+        os.execute("mkdir -p '" .. tmp .. "/moedict'")
+        local ifo = assert(io.open(tmp .. "/moedict/moedict.ifo", "wb"))
+        ifo:write("StarDict's dict ifo file\nbookname=教育部重編國語辭典修訂本（萌典）\n")
+        ifo:close()
+        local fake_lfs = {
+            attributes = function(path, field)
+                if field == "mode" and (path == tmp or path == tmp .. "/moedict") then
+                    return "directory"
+                elseif field == "mode" then
+                    return "file"
+                end
+            end,
+            dir = function(path)
+                local items = path == tmp and { "moedict" } or { "moedict.ifo" }
+                local idx = 0
+                return function()
+                    idx = idx + 1
+                    return items[idx]
+                end
+            end,
+        }
+        local ifo_backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            data_dirs = { tmp },
+            lfs = fake_lfs,
+            runner = function()
+                return "Dictionary's name Word count\n\\u6559\\u80B2\\u90E8\\u91CD\\u7DE8\\u570B\\u8A9E\\u8FAD\\u5178\\u4FEE\\u8A02\\u672C\\uFF08\\u840C\\u5178\\uFF09 1\n"
+            end,
+        }
+        local ifo_list = ifo_backend:listDictionaries()
+        assert.are.equal("教育部重編國語辭典修訂本（萌典）", ifo_list[1])
+        assert.are.equal(tmp .. "/moedict", ifo_backend.dict_dirs[ifo_list[1]][1])
+        os.execute("rm -rf '" .. tmp .. "'")
     end)
 
     it("uses --exact-search by default, caps fuzzy words, filters dicts, deduplicates, and sorts by candidate priority", function()
@@ -1328,6 +1364,8 @@ describe("zhdict standalone plugin", function()
         end
         opts.font_size = "medium"
         opts.body_font_size = nil
+        assert.are.equal("教育部重編國語辭典修訂本（萌典）",
+            win:displayDictionaryName("\\u6559\\u80B2\\u90E8\\u91CD\\u7DE8\\u570B\\u8A9E\\u8FAD\\u5178\\u4FEE\\u8A02\\u672C\\uFF08\\u840C\\u5178\\uFF09"))
 
         -- Fine-tuning stepper adjusts def_px by ±2 without changing ui_px, middle resets, preset clears
         settings_dlg.buttons[3][3].callback()

@@ -883,6 +883,9 @@ function ZhDictWindow:catalogAliasFor(name, scanned_override)
 end
 
 function ZhDictWindow:displayDictionaryName(name)
+    if self.backend and self.backend.decodeUnicodeEscapes then
+        name = self.backend.decodeUnicodeEscapes(name)
+    end
     local lower = type(name) == "string" and name:lower() or ""
     local a, b = lower:match("^([a-z][a-z][a-z]?)%-([a-z][a-z][a-z]?)$")
     if not a or not b then
@@ -959,6 +962,13 @@ function ZhDictWindow:resolveEnabledDicts()
     local active = opts.active_dict
     local disabled = opts.disabled_dicts
     if type(active) == "string" and active ~= "" then
+        if self.backend and self.backend.decodeUnicodeEscapes then
+            local decoded = self.backend.decodeUnicodeEscapes(active)
+            if decoded ~= active then
+                active = decoded
+                self.set_option("active_dict", active)
+            end
+        end
         local installed = self.backend:listDictionaries()
         local found = false
         for i = 1, #installed do

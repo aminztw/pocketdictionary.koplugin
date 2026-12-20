@@ -540,13 +540,6 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
     local word = tostring(entry.word or original_query or "")
     local dict = tostring(entry.dict or "")
     local def = tostring(entry.definition or "")
-    local ok_log, log_fh = pcall(io.open, "./cache/zhdict_unicode_debug.log", "wb")
-    if ok_log and log_fh then
-        log_fh:write("word=", word, "\n")
-        log_fh:write("dict=", dict, "\n")
-        log_fh:write("raw=", def:sub(1, 400), "\n")
-        log_fh:close()
-    end
     word = SdcvBackend.decodeUnicodeEscapes(word)
     dict = SdcvBackend.decodeUnicodeEscapes(dict)
     def = SdcvBackend.decodeUnicodeEscapes(def)
@@ -631,6 +624,7 @@ function SdcvBackend:new(opts)
         lookup_cache_order = {},
         lookup_cache_size = opts.lookup_cache_size or DEFAULT_LOOKUP_CACHE_SIZE,
         reader_dictionary = opts.reader_dictionary,
+        lfs = opts.lfs,
     }, self)
 end
 
@@ -694,12 +688,38 @@ local function scanIfos(dir, lfs_mod)
                 fh:close()
                 local name = content:match("\nbookname=(.-)\r?\n")
                 if name and name ~= "" then
-                    names[#names + 1] = name
+                    names[#names + 1] = SdcvBackend.decodeUnicodeEscapes(name)
                 end
             end
         end
     end
     return names
+end
+
+local function scanStarDictEntries(root, lfs_mod)
+    local entries = {}
+    local function append(dir)
+        local names = scanIfos(dir, lfs_mod)
+        for i = 1, #names do
+            entries[#entries + 1] = { name = names[i], dir = dir }
+        end
+    end
+    append(root)
+    if lfs_mod and lfs_mod.dir and lfs_mod.attributes then
+        local ok_iter, iter, state = pcall(lfs_mod.dir, root)
+        if ok_iter and iter then
+            for entry in iter, state do
+                if entry ~= "." and entry ~= ".." then
+                    local full = root .. "/" .. entry
+                    local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
+                    if ok_m and mode == "directory" then
+                        append(full)
+                    end
+                end
+            end
+        end
+    end
+    return entries
 end
 
 local function scanStarDictNames(root, lfs_mod)
@@ -766,7 +786,7 @@ function SdcvBackend:listDictionaries(force_refresh)
             end
         end
 
-        local lfs_mod = loadLfs()
+        local lfs_mod = self.lfs or loadLfs()
         local scan_dirs = {}
         if type(self.plugin_dir) == "string" and self.plugin_dir ~= "" then
             scan_dirs[#scan_dirs + 1] = self.plugin_dir .. "/dicts"
@@ -857,6 +877,29 @@ function SdcvBackend:listDictionaries(force_refresh)
     local dict_dirs = {}
     local dict_dir_seen = {}
     local populated_dirs = {}
+    local lfs_mod = self.lfs or loadLfs()
+
+    for i = 1, #dirs do
+        local root = dirs[i]
+        local entries = scanStarDictEntries(root, lfs_mod)
+        if #entries > 0 then
+            populated_dirs[#populated_dirs + 1] = root
+        end
+        for j = 1, #entries do
+            local entry = entries[j]
+            local name = SdcvBackend.decodeUnicodeEscapes(entry.name)
+            if name ~= "" and not seen[name] then
+                seen[name] = true
+                dicts[#dicts + 1] = name
+                dict_dirs[name] = {}
+                dict_dir_seen[name] = {}
+            end
+            if name ~= "" and dict_dir_seen[name] and not dict_dir_seen[name][entry.dir] then
+                dict_dir_seen[name][entry.dir] = true
+                dict_dirs[name][#dict_dirs[name] + 1] = entry.dir
+            end
+        end
+    end
 
     for i = 1, #dirs do
         local dir = dirs[i]
@@ -871,7 +914,7 @@ function SdcvBackend:listDictionaries(force_refresh)
                 if line and line ~= "" and not line:find("^Dictionary's name") then
                     local name = line:match("^(.-)%s+%d+%s*$")
                     if name then
-                        name = name:match("^(.-)%s*$")
+                        name = SdcvBackend.decodeUnicodeEscapes(name:match("^(.-)%s*$"))
                     end
                     if name and name ~= "" then
                         dir_has_dict = true
@@ -889,7 +932,14 @@ function SdcvBackend:listDictionaries(force_refresh)
                 end
             end
         end
-        if dir_has_dict then
+        local already_populated = false
+        for j = 1, #populated_dirs do
+            if populated_dirs[j] == dir then
+                already_populated = true
+                break
+            end
+        end
+        if dir_has_dict and not already_populated then
             populated_dirs[#populated_dirs + 1] = dir
         end
     end
