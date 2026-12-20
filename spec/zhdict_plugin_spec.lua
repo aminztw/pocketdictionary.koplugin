@@ -1745,7 +1745,7 @@ describe("zhdict dictionary manager", function()
         local cwd_fh = assert(io.popen("pwd -P", "r"))
         local cwd = assert(cwd_fh:read("*l"))
         cwd_fh:close()
-        local tmp = cwd .. "/.zhdict_dictmgr_test_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        local tmp = ".zhdict_dictmgr_test_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
         os.execute("rm -rf '" .. tmp .. "'")
 
         local function writeFile(path, content)
@@ -1899,7 +1899,7 @@ describe("zhdict dictionary manager", function()
             local outside_dir = tmp .. "/outside"
             os.execute("mkdir -p " .. shQuote(outside_dir))
             writeFile(outside_dir .. "/outside.ifo", "StarDict's dict ifo file\nbookname=Outside\n")
-            os.execute("ln -s " .. shQuote(outside_dir) .. " " .. shQuote(data_dict .. "/linked"))
+            os.execute("ln -s " .. shQuote(cwd .. "/" .. outside_dir) .. " " .. shQuote(data_dict .. "/linked"))
             assert.is_true(fileExists(data_dict .. "/linked/outside.ifo"))
             local symlink_mgr = DictMgr:new{
                 plugin_dir = plugin_dir,
