@@ -769,6 +769,15 @@ describe("zhdict sdcv backend", function()
         assert(html:find("(1 / 2)", 1, true))
         assert(html:find("<br/>", 1, true))
 
+        local escaped = SdcvBackend.formatEntryHtml({
+            dict = "\\u6559\\u80B2\\u90E8",
+            word = "\\u5716\\u66F8\\u9928",
+            definition = '<div class="moe-field">\\u6559\\u80B2\\u90E8</div>',
+        }, "library", 1, 1)
+        assert(escaped:find("<h2>圖書館</h2>", 1, true), "Unicode escapes in word must decode")
+        assert(escaped:find("教育部", 1, true), "Unicode escapes in dictionary and definition must decode")
+        assert.is_nil(escaped:find("\\u6559", 1, true), "literal Unicode escape text must not remain")
+
         local plain = SdcvBackend.formatEntryPlainText({
             dict = "萌典",
             word = "圖書館",

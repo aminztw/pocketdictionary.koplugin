@@ -223,6 +223,52 @@ function SdcvBackend.escapeHtml(s)
     return text
 end
 
+local function utf8FromCodepoint(cp)
+    cp = tonumber(cp)
+    if not cp or cp < 0 or cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) then
+        return nil
+    end
+    if cp <= 0x7F then
+        return string.char(cp)
+    elseif cp <= 0x7FF then
+        return string.char(0xC0 + math.floor(cp / 0x40),
+            0x80 + (cp % 0x40))
+    elseif cp <= 0xFFFF then
+        return string.char(0xE0 + math.floor(cp / 0x1000),
+            0x80 + (math.floor(cp / 0x40) % 0x40),
+            0x80 + (cp % 0x40))
+    end
+    return string.char(0xF0 + math.floor(cp / 0x40000),
+        0x80 + (math.floor(cp / 0x1000) % 0x40),
+        0x80 + (math.floor(cp / 0x40) % 0x40),
+        0x80 + (cp % 0x40))
+end
+
+function SdcvBackend.decodeUnicodeEscapes(text)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    local decoded = text:gsub("\\u([Dd][89ABab]%x%x)\\u([Dd][CcDdEeFf]%x%x)", function(high, low)
+        local hi = tonumber(high, 16)
+        local lo = tonumber(low, 16)
+        if hi and lo and hi >= 0xD800 and hi <= 0xDBFF
+            and lo >= 0xDC00 and lo <= 0xDFFF then
+            local cp = 0x10000 + ((hi - 0xD800) * 0x400) + (lo - 0xDC00)
+            return utf8FromCodepoint(cp) or ("\\u" .. high .. "\\u" .. low)
+        end
+        return "\\u" .. high .. "\\u" .. low
+    end)
+    decoded = decoded:gsub("\\u(%x%x%x%x)", function(hex)
+        local cp = tonumber(hex, 16)
+        return utf8FromCodepoint(cp) or ("\\u" .. hex)
+    end)
+    decoded = decoded:gsub("\\U(%x%x%x%x%x%x%x%x)", function(hex)
+        local cp = tonumber(hex, 16)
+        return utf8FromCodepoint(cp) or ("\\U" .. hex)
+    end)
+    return decoded
+end
+
 function SdcvBackend.isHtml(s)
     if type(s) ~= "string" or s == "" then
         return false
@@ -482,6 +528,9 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
     local word = tostring(entry.word or original_query or "")
     local dict = tostring(entry.dict or "")
     local def = tostring(entry.definition or "")
+    word = SdcvBackend.decodeUnicodeEscapes(word)
+    dict = SdcvBackend.decodeUnicodeEscapes(dict)
+    def = SdcvBackend.decodeUnicodeEscapes(def)
 
     local parts = {}
     parts[#parts + 1] = "<h2>" .. SdcvBackend.escapeHtml(word) .. "</h2>"

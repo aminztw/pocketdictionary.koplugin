@@ -31,6 +31,8 @@ NS = {
 }
 CELL_REF_RE = re.compile(r"([A-Z]+)")
 OOXML_ESCAPE_RE = re.compile(r"_x([0-9A-Fa-f]{4})_")
+UNICODE_ESCAPE_RE = re.compile(r"\\u([0-9A-Fa-f]{4})")
+UNICODE_32_ESCAPE_RE = re.compile(r"\\U([0-9A-Fa-f]{8})")
 MINI_RUBY_RE = re.compile(r"([\u3400-\u4DBF\u4E00-\u9FFF々〇]+)([\u3105-\u312Fˊˇˋ˙]+)")
 
 DATASETS = {
@@ -113,6 +115,31 @@ def column_index(ref: str) -> int:
 
 def decode_ooxml(value: str) -> str:
     return OOXML_ESCAPE_RE.sub(lambda match: chr(int(match.group(1), 16)), value)
+
+
+def decode_unicode_escapes(value: str) -> str:
+    def decode_pair(match: re.Match[str]) -> str:
+        high = int(match.group(1), 16)
+        low = int(match.group(2), 16)
+        if 0xD800 <= high <= 0xDBFF and 0xDC00 <= low <= 0xDFFF:
+            cp = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00)
+            return chr(cp)
+        return match.group(0)
+
+    value = re.sub(
+        r"\\u([0-9A-Fa-f]{4})\\u([0-9A-Fa-f]{4})",
+        decode_pair,
+        value,
+    )
+    value = UNICODE_ESCAPE_RE.sub(
+        lambda match: chr(int(match.group(1), 16)),
+        value,
+    )
+    value = UNICODE_32_ESCAPE_RE.sub(
+        lambda match: chr(int(match.group(1), 16)),
+        value,
+    )
+    return value
 
 
 def load_shared_strings(workbook: zipfile.ZipFile) -> list[str]:
@@ -214,6 +241,7 @@ def format_record(fields: list[str], headers: list[str], dataset: str) -> str:
     for header, value in zip(headers, fields):
         if value == "":
             continue
+        value = decode_unicode_escapes(value)
         value = value.replace("\r\n", "\n").replace("\r", "\n")
         safe_value = (
             render_mini_value(value)
