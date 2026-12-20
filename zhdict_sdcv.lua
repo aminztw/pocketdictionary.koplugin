@@ -540,14 +540,12 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
     local word = tostring(entry.word or original_query or "")
     local dict = tostring(entry.dict or "")
     local def = tostring(entry.definition or "")
-    if def:find("\\u%x%x%x%x", 1, false) or def:find("\\U%x%x%x%x%x%x%x%x", 1, false) then
-        local ok_log, log_fh = pcall(io.open, "./cache/zhdict_unicode_debug.log", "ab")
-        if ok_log and log_fh then
-            log_fh:write("word=", word, "\n")
-            log_fh:write("dict=", dict, "\n")
-            log_fh:write("raw=", def:sub(1, 400), "\n")
-            log_fh:close()
-        end
+    local ok_log, log_fh = pcall(io.open, "./cache/zhdict_unicode_debug.log", "wb")
+    if ok_log and log_fh then
+        log_fh:write("word=", word, "\n")
+        log_fh:write("dict=", dict, "\n")
+        log_fh:write("raw=", def:sub(1, 400), "\n")
+        log_fh:close()
     end
     word = SdcvBackend.decodeUnicodeEscapes(word)
     dict = SdcvBackend.decodeUnicodeEscapes(dict)
