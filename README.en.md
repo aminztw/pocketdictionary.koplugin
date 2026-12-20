@@ -4,6 +4,16 @@
 
 Pocket Dictionary is an offline-first, full-screen dictionary plugin that keeps definitions one tap away while you read.
 
+## Why install it
+
+- **Stay in the reading flow**: Open it from KOReader Search, a Reader highlight menu, or a gesture.
+- **Use it offline**: Keep StarDict dictionaries on the device for travel and areas without Wi-Fi.
+- **Search with flexibility**: Use exact-first lookup, fuzzy fallback, cross-references, history, and favorites.
+- **Manage dictionaries independently**: Copy optional built-in dictionaries to KOReader's personal dictionary library, then enable or disable them independently.
+- **Choose a focused setup**: Keep only the dictionaries you need or make several languages and subjects available at once.
+- **Adjust the reading experience**: Change UI and body fonts, font sizes, interface language, and Chinese lookup options.
+- **Avoid background overhead**: It does not add reading or page-turning hooks to everyday KOReader use.
+
 <p align="center">
   <img src="docs/images/kindle-pocket-dictionary-en.png" width="520" alt="Pocket Dictionary English home screen">
   <br>
@@ -15,16 +25,6 @@ Pocket Dictionary is an offline-first, full-screen dictionary plugin that keeps 
   <br>
   <sub>English lookup result for “library”.</sub>
 </p>
-
-## Why install it
-
-- **Stay in the reading flow**: Open it from KOReader Search, a Reader highlight menu, or a gesture.
-- **Use it offline**: Keep StarDict dictionaries on the device for travel and areas without Wi-Fi.
-- **Search with flexibility**: Use exact-first lookup, fuzzy fallback, cross-references, history, and favorites.
-- **Manage dictionaries independently**: Copy optional built-in dictionaries to KOReader's personal dictionary library, then enable or disable them independently.
-- **Choose a focused setup**: Keep only the dictionaries you need or make several languages and subjects available at once.
-- **Adjust the reading experience**: Change UI and body fonts, font sizes, interface language, and Chinese lookup options.
-- **Avoid background overhead**: It does not add reading or page-turning hooks to everyday KOReader use.
 
 ## Download
 
