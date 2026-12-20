@@ -2679,7 +2679,9 @@ end
 function ZhDictWindow:buildHomeBody(content_w, body_h)
     local sizes = self:getFontSizes()
     local ui_face_name = self:getUiFaceName()
-    local inner_w = math.max(200, math.floor(content_w * 0.86))
+    local horizontal_margin = Screen:scaleBySize(12)
+    local inner_w = math.max(100, math.min(content_w - horizontal_margin * 2,
+        math.floor(content_w * 0.86)))
     local top_spacer_h = math.max(Screen:scaleBySize(16), math.floor(body_h * 0.10))
 
     local emblem = self:buildEmblemWidget(Screen:scaleBySize(64))
@@ -2755,6 +2757,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 text = self:t("Help & add dictionaries"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
+                max_width = math.max(1, math.floor(inner_w * 0.48)),
                 bordersize = 0,
                 padding_v = Screen:scaleBySize(8),
                 padding_h = Screen:scaleBySize(4),
@@ -2779,6 +2782,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 text = self:t("Refresh"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
+                max_width = math.max(1, math.floor(inner_w * 0.48)),
                 bordersize = 0,
                 padding_v = Screen:scaleBySize(8),
                 padding_h = Screen:scaleBySize(4),
@@ -2849,18 +2853,27 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         items[#items + 1] = self:buildTagChips(chips, inner_w, sizes, ui_face_name)
     end
 
-    local side_pad = math.max(0, math.floor((content_w - inner_w) / 2))
+    self.last_home_layout = {
+        content_w = content_w,
+        inner_w = inner_w,
+        horizontal_margin = horizontal_margin,
+    }
+    local centered_items = CenterContainer:new{
+        dimen = Geom:new{ w = content_w, h = body_h },
+        VerticalGroup:new(items),
+    }
     return FrameContainer:new{
         width = content_w,
         height = body_h,
         bordersize = 0,
         padding_top = 0,
         padding_bottom = 0,
-        padding_left = side_pad,
-        padding_right = side_pad,
+        padding_left = 0,
+        padding_right = 0,
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new(items),
+        allow_mirroring = false,
+        centered_items,
     }
 end
 

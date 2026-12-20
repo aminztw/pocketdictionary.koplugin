@@ -1405,7 +1405,13 @@ describe("zhdict standalone plugin", function()
         win:rebuildUI()
         local xlarge_btn_fs = win.last_footer_buttons[1][1].font_size
         assert.is_true(xlarge_btn_fs > small_btn_fs, "footer font_size must scale up with font_size")
+        win.view_mode = "home"
+        win:rebuildUI()
+        assert.is_true(win.last_home_layout.inner_w <= win.last_home_layout.content_w - win.last_home_layout.horizontal_margin * 2,
+            "home content must remain inside the screen horizontal margins at extra-large font")
+        assert.are.equal(1072, win.last_home_layout.content_w)
         opts.font_size = "medium"
+        win.view_mode = "result"
 
         win:onPrevResult()
         assert.are.equal(1, win.result_index)
