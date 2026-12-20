@@ -1705,6 +1705,12 @@ describe("zhdict standalone plugin", function()
         -- Simple list first; details and advanced actions are one level deeper.
         assert(dlg.buttons[2][1].text:find("內建", 1, true), "built-in dict must display built-in badge")
         assert(dlg.buttons[3][1].text:find("KOReader", 1, true), "external dict must display KOReader badge")
+        assert.are.equal(dlg.buttons[2][1].callback, dlg.buttons[2][1].hold_callback,
+            "dictionary long-press must open the same details as a tap")
+        dlg.buttons[3][1].hold_callback()
+        local held_detail = shown_widgets[#shown_widgets]
+        assert.is_nil(deleted_entry, "holding an external dictionary must not delete it")
+        assert.are.equal("刪除外部字典", held_detail.buttons[3][1].text)
         assert.are.equal("── 新增字典 ──", dlg.buttons[4][1].text)
         assert.are.equal("下載字典", dlg.buttons[5][1].text)
 
@@ -1779,6 +1785,7 @@ describe("zhdict standalone plugin", function()
             local viewer = shown_widgets[#shown_widgets]
             assert.are.equal("textviewer", viewer._kind)
             assert(type(viewer.text) == "string" and #viewer.text > 100, "guide text must be non-empty for " .. langs[i])
+            assert(viewer.text:find("KOReader", 1, true), "guide must explain KOReader copies for " .. langs[i])
             assert.are.equal(1, #viewer.buttons_table)
             assert.is_true(type(viewer.buttons_table[1][1].callback) == "function")
             assert.are.equal(l10n_fn("Close"), viewer.buttons_table[1][1].text)

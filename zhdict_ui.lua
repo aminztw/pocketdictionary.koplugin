@@ -1670,6 +1670,103 @@ function ZhDictWindow:openDeleteDictionaryMenu()
     UIManager:show(dlg)
 end
 
+function ZhDictWindow:toggleDictionary(dict_name)
+    local updated = {}
+    for key, value in pairs(self.get_options().disabled_dicts or {}) do
+        if value then
+            updated[key] = true
+        end
+    end
+    if updated[dict_name] then
+        updated[dict_name] = nil
+    else
+        updated[dict_name] = true
+        if self.get_options().active_dict == dict_name then
+            self.set_option("active_dict", nil)
+        end
+    end
+    self.set_option("disabled_dicts", updated)
+    if self.current_query then
+        self:performLookup(self.current_query, self.last_exact, { push_stack = false })
+    end
+end
+
+function ZhDictWindow:openDictionaryDetails(dict_name, builtin_entry, external_entry, disabled)
+    local details
+    local display_name = self:catalogAliasFor(dict_name) or self:displayDictionaryName(dict_name)
+    disabled = disabled or self.get_options().disabled_dicts or {}
+    local is_on = not disabled[dict_name]
+    local detail = {
+        display_name,
+        "",
+        (is_on and self:t("In use")) or self:t("Paused"),
+    }
+    local entry = builtin_entry or external_entry
+    if entry then
+        if entry.wordcount then
+            detail[#detail + 1] = self.dict_mgr.formatEntryCount(entry.wordcount) .. self:t(" entries")
+        end
+        if entry.size_bytes then
+            detail[#detail + 1] = self:t("Size") .. "："
+                .. self.dict_mgr.formatSize(entry.size_bytes)
+        end
+        detail[#detail + 1] = (builtin_entry and self:t("Built-in"))
+            or self:t("KOReader")
+    end
+    local buttons = {
+        { {
+            text = table.concat(detail, "\n"),
+            enabled = false,
+            align = "left",
+        } },
+        { {
+            text = is_on and self:t("Pause dictionary") or self:t("Use dictionary"),
+            callback = function()
+                UIManager:close(details)
+                self:toggleDictionary(dict_name)
+                self:openDictionaryPicker(true)
+            end,
+        } },
+    }
+    if builtin_entry then
+        local copied = self.dict_mgr.hasCopiedBundled
+            and self.dict_mgr:hasCopiedBundled(builtin_entry)
+        buttons[#buttons + 1] = { {
+            text = copied
+                and string.format(self:t('Remove KOReader copy of "%s"'), builtin_entry.name)
+                or self:t("Add to KOReader"),
+            callback = function()
+                UIManager:close(details)
+                if copied then
+                    self:confirmRemoveCopiedBundledDictionary(builtin_entry)
+                else
+                    self:confirmCopyBundledDictionary(builtin_entry)
+                end
+            end,
+        } }
+    elseif external_entry then
+        buttons[#buttons + 1] = { {
+            text = self:t("Delete external dictionary"),
+            callback = function()
+                UIManager:close(details)
+                self:confirmDeleteDictionary(external_entry)
+            end,
+        } }
+    end
+    buttons[#buttons + 1] = { {
+        text = self:t("Back"),
+        callback = function()
+            UIManager:close(details)
+            self:openDictionaryPicker(true)
+        end,
+    } }
+    details = ButtonDialog:new{
+        title = display_name,
+        buttons = buttons,
+    }
+    UIManager:show(details)
+end
+
 function ZhDictWindow:openDictionaryPicker(skip_refresh)
     self:closeInlineKeyboard()
     if not skip_refresh then
@@ -1747,15 +1844,17 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
                 state = state .. " · " .. self:t("KOReader")
             end
             local label = prefix .. display_name .. "\n" .. state
+            local open_details = function()
+                UIManager:close(picker)
+                self:openDictionaryDetails(dict_name, builtin_entry, ext_entry, disabled)
+            end
 
             rows[#rows + 1] = {
                 {
                     text = label,
                     align = "left",
-                    callback = function()
-                        UIManager:close(picker)
-                        self:openDictionaryDetails(dict_name, builtin_entry, ext_entry, disabled)
-                    end,
+                    callback = open_details,
+                    hold_callback = open_details,
                 },
             }
         end
@@ -1804,102 +1903,6 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
         title = self:t("Dictionaries"),
         buttons = rows,
     }
-
-    function ZhDictWindow:toggleDictionary(dict_name)
-        local updated = {}
-        for key, value in pairs(self.get_options().disabled_dicts or {}) do
-            if value then
-                updated[key] = true
-            end
-        end
-        if updated[dict_name] then
-            updated[dict_name] = nil
-        else
-            updated[dict_name] = true
-            if self.get_options().active_dict == dict_name then
-                self.set_option("active_dict", nil)
-            end
-        end
-        self.set_option("disabled_dicts", updated)
-        if self.current_query then
-            self:performLookup(self.current_query, self.last_exact, { push_stack = false })
-        end
-    end
-
-    function ZhDictWindow:openDictionaryDetails(dict_name, builtin_entry, external_entry, disabled)
-        local details
-        local display_name = self:catalogAliasFor(dict_name) or self:displayDictionaryName(dict_name)
-        local is_on = not disabled[dict_name]
-        local detail = {
-            display_name,
-            "",
-            (is_on and self:t("In use")) or self:t("Paused"),
-        }
-        local entry = builtin_entry or external_entry
-        if entry then
-            if entry.wordcount then
-                detail[#detail + 1] = self.dict_mgr.formatEntryCount(entry.wordcount) .. self:t(" entries")
-            end
-            if entry.size_bytes then
-                detail[#detail + 1] = self:t("Size") .. "："
-                    .. self.dict_mgr.formatSize(entry.size_bytes)
-            end
-            detail[#detail + 1] = (builtin_entry and self:t("Built-in"))
-                or self:t("KOReader")
-        end
-        local buttons = {
-            { {
-                text = table.concat(detail, "\n"),
-                enabled = false,
-                align = "left",
-            } },
-            { {
-                text = is_on and self:t("Pause dictionary") or self:t("Use dictionary"),
-                callback = function()
-                    UIManager:close(details)
-                    self:toggleDictionary(dict_name)
-                    self:openDictionaryPicker(true)
-                end,
-            } },
-        }
-        if builtin_entry then
-            local copied = self.dict_mgr.hasCopiedBundled
-                and self.dict_mgr:hasCopiedBundled(builtin_entry)
-            buttons[#buttons + 1] = { {
-                text = copied
-                    and string.format(self:t('Remove KOReader copy of "%s"'), builtin_entry.name)
-                    or self:t("Add to KOReader"),
-                callback = function()
-                    UIManager:close(details)
-                    if copied then
-                        self:confirmRemoveCopiedBundledDictionary(builtin_entry)
-                    else
-                        self:confirmCopyBundledDictionary(builtin_entry)
-                    end
-                end,
-            } }
-        elseif external_entry then
-            buttons[#buttons + 1] = { {
-                text = self:t("Delete external dictionary"),
-                callback = function()
-                    UIManager:close(details)
-                    self:confirmDeleteDictionary(external_entry)
-                end,
-            } }
-        end
-        buttons[#buttons + 1] = { {
-            text = self:t("Back"),
-            callback = function()
-                UIManager:close(details)
-                self:openDictionaryPicker(true)
-            end,
-        } }
-        details = ButtonDialog:new{
-            title = display_name,
-            buttons = buttons,
-        }
-        UIManager:show(details)
-    end
 
     function ZhDictWindow:openDictionaryMoreMenu(deletable_entries, disabled)
         local dialog
@@ -3046,14 +3049,13 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
         if entry.dict_name ~= nil then
             local ext_entry = external_by_name[entry.dict_name]
             local builtin_entry = builtin_by_name[entry.dict_name]
-            if ext_entry then
-                hold_cb = function()
-                    self:confirmDeleteDictionary(ext_entry)
-                end
-            elseif builtin_entry then
-                hold_cb = function()
-                    self:showInfo(self:t("Built-in dictionaries are protected and cannot be deleted."), 3)
-                end
+            hold_cb = function()
+                self:openDictionaryDetails(
+                    entry.dict_name,
+                    builtin_entry,
+                    ext_entry,
+                    self.get_options().disabled_dicts or {}
+                )
             end
         end
         rows[#rows + 1] = {
