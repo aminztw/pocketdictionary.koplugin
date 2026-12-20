@@ -2,16 +2,21 @@ local SdcvBackend = {}
 SdcvBackend.__index = SdcvBackend
 
 local DEFAULT_MAX_FUZZY_WORDS = 2
+local DEFAULT_LOOKUP_CACHE_SIZE = 24
 
 SdcvBackend.DEFAULT_CSS = table.concat({
-    "body { color: #000000; background: #ffffff; line-height: 1.55; margin: 0; padding: 0.5em 0.75em; }",
-    "h2 { font-size: 1.35em; margin: 0 0 0.2em 0; padding: 0; font-weight: bold; }",
-    ".zhdict-note { font-size: 0.85em; color: #333333; margin: 0 0 0.25em 0; }",
-    ".zhdict-meta { font-size: 0.8em; color: #444444; border-bottom: 1px solid #888888; padding-bottom: 0.35em; margin-bottom: 0.6em; }",
-    ".zhdict-body { margin-top: 0.25em; }",
-    "p { margin: 0.35em 0; }",
-    "ol, ul { margin: 0.35em 0; padding-left: 1.4em; }",
-    "li { margin: 0.2em 0; }",
+    "@page { margin: 0; }",
+    "body { color: #000000; background: #ffffff; line-height: 1.62; margin: 0; padding: 0.4em 0.55em 0.8em 0.55em; }",
+    "h2 { font-size: 1.55em; line-height: 1.25; letter-spacing: 0.03em; margin: 0 0 0.25em 0; padding: 0; font-weight: bold; }",
+    ".zhdict-note { display: inline-block; font-size: 0.82em; color: #222222; border: 1px solid #888888; border-radius: 4px; padding: 0.08em 0.45em; margin: 0 0 0.4em 0; }",
+    ".zhdict-meta { font-size: 0.80em; color: #444444; border-bottom: 1.5px solid #222222; padding-bottom: 0.45em; margin-bottom: 0.85em; letter-spacing: 0.02em; }",
+    ".zhdict-body { margin-top: 0.2em; }",
+    "p { margin: 0.48em 0; }",
+    "ol, ul { margin: 0.45em 0; padding-left: 1.35em; }",
+    "li { margin: 0.32em 0; }",
+    "b, strong { font-weight: bold; }",
+    "blockquote { margin: 0.4em 0 0.4em 0.6em; padding-left: 0.6em; border-left: 2px solid #888888; color: #222222; }",
+    "hr { border: none; border-top: 1px solid #999999; margin: 0.7em 0; }",
     "a { color: #000000; text-decoration: underline; }",
 }, "\n")
 
@@ -41,7 +46,29 @@ local function isDirectory(path, lfs_mod)
     return true
 end
 
+local function androidLibraryDir()
+    local ok_dev, Device = pcall(require, "device")
+    if not ok_dev or not Device or not Device.isAndroid or not Device:isAndroid() then
+        return nil
+    end
+    local ok_android, android = pcall(require, "android")
+    if ok_android and android and type(android.nativeLibraryDir) == "string"
+        and android.nativeLibraryDir ~= "" then
+        return android.nativeLibraryDir
+    end
+    return nil
+end
+
+function SdcvBackend.prepareCommand(cmd)
+    local native_dir = androidLibraryDir()
+    if native_dir then
+        return "LD_LIBRARY_PATH=" .. shellEscape(native_dir) .. " " .. cmd
+    end
+    return cmd
+end
+
 local function defaultRunner(cmd)
+    cmd = SdcvBackend.prepareCommand(cmd)
     local fh = io.popen(cmd .. " 2>/dev/null", "r")
     if not fh then
         return nil, "failed to invoke sdcv"
@@ -68,42 +95,126 @@ local function detectSdcvBin()
     return "sdcv"
 end
 
-local function detectDataDirs()
-    local candidates = {}
+function SdcvBackend.dedupeDirs(raw_dirs, opts)
+    opts = opts or {}
+    local lfs_mod = opts.lfs
+    local check_exists = opts.check_exists ~= false
+    local cwd = opts.cwd
+    if cwd == nil and lfs_mod and lfs_mod.currentdir then
+        local ok_cwd, cur = pcall(lfs_mod.currentdir)
+        if ok_cwd and type(cur) == "string" and cur ~= "" then
+            cwd = cur
+        end
+    end
+    if type(cwd) == "string" and cwd ~= "" then
+        cwd = cwd:gsub("//+", "/"):gsub("/+$", "")
+        if cwd == "" then
+            cwd = "/"
+        end
+    else
+        cwd = nil
+    end
+
+    local result = {}
     local seen = {}
-    local ok_lfs, lfs_mod = pcall(require, "lfs")
-    if not ok_lfs then
-        lfs_mod = nil
+    if type(raw_dirs) ~= "table" then
+        return result
     end
 
-    local function addDir(dir)
-        if type(dir) ~= "string" or dir == "" then
-            return
-        end
-        local normalized = dir:gsub("/+$", "")
-        if normalized == "" then
-            normalized = dir
-        end
-        if seen[normalized] then
-            return
-        end
-        if isDirectory(normalized, lfs_mod) then
-            seen[normalized] = true
-            candidates[#candidates + 1] = normalized
+    for i = 1, #raw_dirs do
+        local dir = raw_dirs[i]
+        if type(dir) == "string" and dir ~= "" then
+            local normalized = dir:gsub("//+", "/"):gsub("/+$", "")
+            if normalized == "" then
+                normalized = "/"
+            end
+            if not check_exists or not lfs_mod or isDirectory(normalized, lfs_mod) then
+                local resolved = normalized
+                if normalized == "." and cwd then
+                    resolved = cwd
+                elseif normalized:sub(1, 2) == "./" and cwd then
+                    if cwd == "/" then
+                        resolved = normalized:sub(2)
+                    else
+                        resolved = cwd .. normalized:sub(2)
+                    end
+                end
+                local path_key = "path:" .. resolved
+                local ino_key = nil
+                if lfs_mod and lfs_mod.attributes then
+                    local ok_dev, dev = pcall(lfs_mod.attributes, normalized, "dev")
+                    local ok_ino, ino = pcall(lfs_mod.attributes, normalized, "ino")
+                    if ok_dev and ok_ino and type(dev) == "number" and type(ino) == "number" and ino > 0 then
+                        ino_key = "ino:" .. tostring(dev) .. ":" .. tostring(ino)
+                    end
+                end
+                if not seen[path_key] and (not ino_key or not seen[ino_key]) then
+                    seen[path_key] = true
+                    if ino_key then
+                        seen[ino_key] = true
+                    end
+                    result[#result + 1] = normalized
+                end
+            end
         end
     end
 
+    return result
+end
+
+local function loadLfs()
+    local ok_kr, kr_lfs = pcall(require, "libs/libkoreader-lfs")
+    if ok_kr and kr_lfs then
+        return kr_lfs
+    end
+    local ok, lfs_mod = pcall(require, "lfs")
+    if ok and lfs_mod then
+        return lfs_mod
+    end
+    return nil
+end
+
+local function detectDataDirs(plugin_dir, configured_dir)
+    local raw_dirs = {}
+    local lfs_mod = loadLfs()
+
+    local dictionary_root = type(configured_dir) == "string" and configured_dir ~= "" and configured_dir or nil
+    if not dictionary_root then
+        local ok_defaults, G_defaults = pcall(function() return _G.G_defaults end)
+        if ok_defaults and G_defaults and G_defaults.readSetting then
+            local ok_read, configured = pcall(G_defaults.readSetting, G_defaults, "STARDICT_DATA_DIR")
+            if ok_read and type(configured) == "string" and configured ~= "" then
+                dictionary_root = configured
+            end
+        end
+    end
+    if not dictionary_root then
+        local env_dir = os.getenv("STARDICT_DATA_DIR")
+        if type(env_dir) == "string" and env_dir ~= "" then
+            dictionary_root = env_dir
+        end
+    end
     local ok_ds, DataStorage = pcall(require, "datastorage")
-    if ok_ds and DataStorage and DataStorage.getDataDir then
-        addDir(DataStorage:getDataDir() .. "/data/dict")
+    if dictionary_root then
+        raw_dirs[#raw_dirs + 1] = dictionary_root
+        raw_dirs[#raw_dirs + 1] = dictionary_root .. "_ext"
+    elseif ok_ds and DataStorage and DataStorage.getDataDir then
+        local base = DataStorage:getDataDir()
+        raw_dirs[#raw_dirs + 1] = base .. "/data/dict"
+        raw_dirs[#raw_dirs + 1] = base .. "/data/dict_ext"
     end
-    local env_dir = os.getenv("STARDICT_DATA_DIR")
-    if env_dir then
-        addDir(env_dir)
+    if type(plugin_dir) == "string" and plugin_dir ~= "" then
+        raw_dirs[#raw_dirs + 1] = plugin_dir .. "/dicts"
     end
-    addDir("./data/dict")
+    if not dictionary_root then
+        raw_dirs[#raw_dirs + 1] = "./data/dict"
+        raw_dirs[#raw_dirs + 1] = "./data/dict_ext"
+    end
 
-    return candidates
+    return SdcvBackend.dedupeDirs(raw_dirs, {
+        lfs = lfs_mod,
+        check_exists = true,
+    })
 end
 
 function SdcvBackend.escapeHtml(s)
@@ -214,6 +325,161 @@ function SdcvBackend.parseJsonOutput(raw, json_decode)
     return entries
 end
 
+local function urlEncode(str)
+    return (tostring(str):gsub("([^%w%-%._~])", function(ch)
+        return string.format("%%%02X", ch:byte())
+    end))
+end
+
+local function urlDecode(str)
+    return (tostring(str):gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end))
+end
+
+local function utf8Count(str)
+    local count = 0
+    for i = 1, #str do
+        local b = str:byte(i)
+        if b < 0x80 or b >= 0xC0 then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function makeZhdictAnchor(term)
+    local trimmed = term:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then
+        return term
+    end
+    if trimmed:find('[<>"]') then
+        return term
+    end
+    local n = utf8Count(trimmed)
+    if n < 1 or n > 16 then
+        return term
+    end
+    return '<a href="zhdict:' .. urlEncode(trimmed) .. '">' .. trimmed .. "</a>"
+end
+
+local function linkifyBetween(str, open_delim, close_delim, suffix_check)
+    local out = {}
+    local pos = 1
+    local open_len = #open_delim
+    local close_len = #close_delim
+    while pos <= #str do
+        local os_idx, oe_idx = str:find(open_delim, pos, true)
+        if not os_idx then
+            out[#out + 1] = str:sub(pos)
+            break
+        end
+        local cs_idx, ce_idx = str:find(close_delim, oe_idx + 1, true)
+        if not cs_idx then
+            out[#out + 1] = str:sub(pos)
+            break
+        end
+        local inner = str:sub(oe_idx + 1, cs_idx - 1)
+        local valid = (not inner:find("<", 1, true))
+        if valid and suffix_check then
+            valid = str:sub(ce_idx + 1, ce_idx + #suffix_check) == suffix_check
+        end
+        if valid then
+            out[#out + 1] = str:sub(pos, oe_idx)
+            out[#out + 1] = makeZhdictAnchor(inner)
+            out[#out + 1] = close_delim
+            pos = ce_idx + 1
+        else
+            out[#out + 1] = str:sub(pos, oe_idx)
+            pos = oe_idx + 1
+        end
+    end
+    return table.concat(out)
+end
+
+function SdcvBackend.linkifyHtml(html_str)
+    if type(html_str) ~= "string" or html_str == "" then
+        return html_str or ""
+    end
+
+    -- Protect existing <a>...</a> segments from double-wrapping.
+    local placeholders = {}
+    local function protect(match)
+        placeholders[#placeholders + 1] = match
+        return "\1ZHDICTLINK" .. #placeholders .. "\1"
+    end
+    local s = html_str:gsub("<a%s[^>]*>.-</a>", protect)
+
+    -- UTF-8 safe exact delimiter matching (Lua pattern [^」] is byte-based and corrupts CJK!).
+    local ref_prefixes = { "參見「", "也作「", "亦作「", "或作「", "同「" }
+    for i = 1, #ref_prefixes do
+        s = linkifyBetween(s, ref_prefixes[i], "」", nil)
+    end
+
+    -- 「...」的異體字
+    s = linkifyBetween(s, "「", "」", "的異體字")
+
+    -- 似：... / 反：...
+    local function linkifyList(prefix, body)
+        local out = {}
+        local pos = 1
+        while pos <= #body do
+            local ds, de = body:find("、", pos, true)
+            local cs, ce = body:find("，", pos, true)
+            local sep_s, sep_e, sep_tok
+            if ds and (not cs or ds < cs) then
+                sep_s, sep_e, sep_tok = ds, de, "、"
+            elseif cs then
+                sep_s, sep_e, sep_tok = cs, ce, "，"
+            end
+            if sep_s then
+                out[#out + 1] = makeZhdictAnchor(body:sub(pos, sep_s - 1))
+                out[#out + 1] = sep_tok
+                pos = sep_e + 1
+            else
+                out[#out + 1] = makeZhdictAnchor(body:sub(pos))
+                break
+            end
+        end
+        return prefix .. table.concat(out)
+    end
+
+    s = s:gsub("(似：)([^<\r\n]+)", linkifyList)
+    s = s:gsub("(反：)([^<\r\n]+)", linkifyList)
+
+    -- Restore protected <a>...</a> segments.
+    s = s:gsub("\1ZHDICTLINK(%d+)\1", function(idx)
+        return placeholders[tonumber(idx)] or ""
+    end)
+    return s
+end
+
+function SdcvBackend.extractLinkWord(link)
+    local raw
+    if type(link) == "table" then
+        raw = link.uri or link.href
+    elseif type(link) == "string" then
+        raw = link
+    end
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local lower = raw:lower()
+    if lower:find("^https?://") or lower:find("^mailto:") then
+        return nil
+    end
+    local target = raw:gsub("^zhdict:", "")
+        :gsub("^bword://", "")
+        :gsub("^entry://", "")
+        :gsub("^dict://", "")
+    local decoded = urlDecode(target)
+    local trimmed = decoded:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then
+        return nil
+    end
+    return trimmed
+end
+
 function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
     entry = entry or {}
     local word = tostring(entry.word or original_query or "")
@@ -250,6 +516,7 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
     else
         body_html = SdcvBackend.escapeHtml(def):gsub("\r\n", "\n"):gsub("\n", "<br/>")
     end
+    body_html = SdcvBackend.linkifyHtml(body_html)
     parts[#parts + 1] = '<div class="zhdict-body">' .. body_html .. "</div>"
 
     return table.concat(parts, "\n")
@@ -287,9 +554,17 @@ function SdcvBackend:new(opts)
     return setmetatable({
         sdcv_bin = opts.sdcv_bin,
         data_dirs = opts.data_dirs,
+        explicit_data_dirs = (opts.data_dirs ~= nil),
+        plugin_dir = opts.plugin_dir,
+        dictionary_dir = opts.dictionary_dir,
         runner = opts.runner or defaultRunner,
         json_decode = opts.json_decode,
         cached_dicts = nil,
+        dict_dirs = nil,
+        populated_dirs = nil,
+        lookup_cache = {},
+        lookup_cache_order = {},
+        lookup_cache_size = opts.lookup_cache_size or DEFAULT_LOOKUP_CACHE_SIZE,
     }, self)
 end
 
@@ -302,19 +577,38 @@ end
 
 function SdcvBackend:getDataDirs()
     if not self.data_dirs then
-        self.data_dirs = detectDataDirs()
+        self.data_dirs = detectDataDirs(self.plugin_dir, self.dictionary_dir)
     end
     return self.data_dirs
 end
 
 function SdcvBackend:getJsonDecode()
     if not self.json_decode then
-        local ok, json = pcall(require, "json")
-        if ok and json and type(json.decode) == "function" then
-            self.json_decode = json.decode
+        local ok_rj, rapidjson = pcall(require, "rapidjson")
+        if ok_rj and rapidjson and type(rapidjson.decode) == "function" then
+            self.json_decode = rapidjson.decode
+        else
+            local ok, json = pcall(require, "json")
+            if ok and json and type(json.decode) == "function" then
+                self.json_decode = json.decode
+            end
+
         end
     end
     return self.json_decode
+end
+
+function SdcvBackend:clearLookupCache()
+    self.lookup_cache = {}
+    self.lookup_cache_order = {}
+end
+
+function SdcvBackend:clearCache()
+    self.cached_dicts = nil
+    self.dict_dirs = nil
+    self.populated_dirs = nil
+    self.data_dirs = nil
+    self:clearLookupCache()
 end
 
 function SdcvBackend:listDictionaries(force_refresh)
@@ -322,32 +616,68 @@ function SdcvBackend:listDictionaries(force_refresh)
         return self.cached_dicts
     end
 
+    if force_refresh and not self.explicit_data_dirs then
+        self.data_dirs = nil
+    end
+
     local dirs = self:getDataDirs()
     local bin = self:getSdcvBin()
     local dicts = {}
     local seen = {}
+    local dict_dirs = {}
+    local dict_dir_seen = {}
+    local populated_dirs = {}
 
     for i = 1, #dirs do
+        local dir = dirs[i]
         local cmd = shellEscape(bin)
             .. " --utf8-output --list-dicts --data-dir "
-            .. shellEscape(dirs[i])
+            .. shellEscape(dir)
         local out = self.runner(cmd)
+        local dir_has_dict = false
         if type(out) == "string" and out ~= "" then
             for raw_line in out:gmatch("[^\r\n]+") do
                 local line = raw_line:match("^%s*(.-)%s*$")
                 if line and line ~= "" and not line:find("^Dictionary's name") then
                     local name = line:match("^(.-)%s+%d+%s*$")
-                    if name and name ~= "" and not seen[name] then
-                        seen[name] = true
-                        dicts[#dicts + 1] = name
+                    if name then
+                        name = name:match("^(.-)%s*$")
+                    end
+                    if name and name ~= "" then
+                        dir_has_dict = true
+                        if not seen[name] then
+                            seen[name] = true
+                            dicts[#dicts + 1] = name
+                            dict_dirs[name] = {}
+                            dict_dir_seen[name] = {}
+                        end
+                        if not dict_dir_seen[name][dir] then
+                            dict_dir_seen[name][dir] = true
+                            dict_dirs[name][#dict_dirs[name] + 1] = dir
+                        end
                     end
                 end
             end
         end
+        if dir_has_dict then
+            populated_dirs[#populated_dirs + 1] = dir
+        end
     end
 
     self.cached_dicts = dicts
+    self.dict_dirs = dict_dirs
+    self.populated_dirs = populated_dirs
+    self:clearLookupCache()
     return dicts
+end
+
+local function lookupCacheKey(words, exact, enabled_dicts)
+    local parts = { exact and "exact" or "fuzzy" }
+    for i = 1, #words do
+        parts[#parts + 1] = tostring(words[i])
+    end
+    parts[#parts + 1] = enabled_dicts and table.concat(enabled_dicts, "\1") or "*"
+    return table.concat(parts, "\2")
 end
 
 function SdcvBackend:lookupWords(words, opts)
@@ -370,6 +700,14 @@ function SdcvBackend:lookupWords(words, opts)
                 query_words[i] = words[i]
             end
         end
+
+    end
+    self.lookup_cache = self.lookup_cache or {}
+    self.lookup_cache_order = self.lookup_cache_order or {}
+    local cache_key = lookupCacheKey(query_words, exact, opts.enabled_dicts)
+    local cached = self.lookup_cache[cache_key]
+    if cached then
+        return cached.results, cached.err
     end
 
     local dirs = self:getDataDirs()
@@ -397,7 +735,50 @@ function SdcvBackend:lookupWords(words, opts)
     local any_success = false
     local last_err = nil
 
-    for d = 1, #dirs do
+    local target_dirs = dirs
+    local per_dir_dicts = nil
+    if self.dict_dirs and type(opts.enabled_dicts) == "table" and #opts.enabled_dicts > 0 then
+        local all_known = true
+        local dir_to_dicts = {}
+        local dir_dict_seen = {}
+        for i = 1, #opts.enabled_dicts do
+            local name = opts.enabled_dicts[i]
+            local owners = self.dict_dirs[name]
+            if not owners or #owners == 0 then
+                all_known = false
+                break
+            end
+            for j = 1, #owners do
+                local owner_dir = owners[j]
+                if not dir_to_dicts[owner_dir] then
+                    dir_to_dicts[owner_dir] = {}
+                    dir_dict_seen[owner_dir] = {}
+                end
+                if not dir_dict_seen[owner_dir][name] then
+                    dir_dict_seen[owner_dir][name] = true
+                    dir_to_dicts[owner_dir][#dir_to_dicts[owner_dir] + 1] = name
+                end
+            end
+        end
+        if all_known then
+            local filtered_dirs = {}
+            for d = 1, #dirs do
+                if dir_to_dicts[dirs[d]] then
+                    filtered_dirs[#filtered_dirs + 1] = dirs[d]
+                end
+            end
+            if #filtered_dirs > 0 then
+                target_dirs = filtered_dirs
+                per_dir_dicts = dir_to_dicts
+            end
+        end
+    elseif opts.enabled_dicts == nil and self.populated_dirs and #self.populated_dirs > 0 then
+        target_dirs = self.populated_dirs
+    end
+
+    for d = 1, #target_dirs do
+        local dir = target_dirs[d]
+        local dir_dicts = per_dir_dicts and per_dir_dicts[dir] or opts.enabled_dicts
         local parts = {
             shellEscape(bin),
             "--utf8-input",
@@ -409,15 +790,16 @@ function SdcvBackend:lookupWords(words, opts)
             parts[#parts + 1] = "--exact-search"
         end
         parts[#parts + 1] = "--data-dir"
-        parts[#parts + 1] = shellEscape(dirs[d])
+        parts[#parts + 1] = shellEscape(dir)
 
-        if opts.enabled_dicts then
-            for i = 1, #opts.enabled_dicts do
+        if dir_dicts then
+            for i = 1, #dir_dicts do
                 parts[#parts + 1] = "-u"
-                parts[#parts + 1] = shellEscape(opts.enabled_dicts[i])
+                parts[#parts + 1] = shellEscape(dir_dicts[i])
             end
         end
 
+        parts[#parts + 1] = "--"
         for i = 1, #query_words do
             parts[#parts + 1] = shellEscape(query_words[i])
         end
@@ -458,6 +840,16 @@ function SdcvBackend:lookupWords(words, opts)
         results[i]._seq = nil
     end
 
+    if self.lookup_cache_size > 0 then
+        self.lookup_cache = self.lookup_cache or {}
+        self.lookup_cache_order = self.lookup_cache_order or {}
+        self.lookup_cache[cache_key] = { results = results, err = nil }
+        self.lookup_cache_order[#self.lookup_cache_order + 1] = cache_key
+        while #self.lookup_cache_order > self.lookup_cache_size do
+            local oldest = table.remove(self.lookup_cache_order, 1)
+            self.lookup_cache[oldest] = nil
+        end
+    end
     return results, nil
 end
 

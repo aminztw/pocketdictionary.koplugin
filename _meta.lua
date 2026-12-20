@@ -4,6 +4,6 @@ local l10n = dofile(plugin_dir .. "/zhdict_l10n.lua")
 
 return {
     name = "zhdict",
-    fullname = l10n("Chinese Dictionary"),
-    description = l10n("Standalone offline Chinese dictionary with Traditional/Simplified, variant-character, and erhua lookup."),
+    fullname = l10n("Pocket Dictionary"),
+    description = l10n("Standalone offline dictionary with Chinese Traditional/Simplified, variant-character, and erhua lookup."),
 }
