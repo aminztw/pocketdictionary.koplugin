@@ -1,6 +1,6 @@
-# LexReader — KOReader 隨身辭典（`zhdict.koplugin`）
+# Pocket Dictionary — KOReader 隨身辭典（`pocketdictionary.koplugin`）
 
-**LexReader** 是適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中縱書分支 [koreader-tategumi](https://github.com/aminztw/koreader-tategumi) 的**獨立全螢幕離線隨身辭典外掛**。技術名稱與安裝資料夾維持 `zhdict.koplugin` 以保留相容性。
+**Pocket Dictionary** 是適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中縱書分支 [koreader-tategumi](https://github.com/aminztw/koreader-tategumi) 的**獨立全螢幕離線隨身辭典外掛**。KOReader 插件 ID 與安裝資料夾為 `pocketdictionary.koplugin`；內部 `zhdict_*` 設定鍵維持不變，以保留查詢設定與收藏資料。
 
 從書架或閱讀器選單（或綁定手勢）打開專屬辭典介面後，輸入字詞即可透過你安裝的各種 StarDict 字典（如中文萌典、教育部國語辭典、英漢／漢英、日漢字典等）查詢釋義，並針對中文字詞自動補上對應的**繁體／簡體／台灣常見異體字／兒化音去尾**候選詞，針對英文單字則自動提供**常見詞形還原**候選。
 
@@ -33,7 +33,7 @@
   - 查 `一點兒` 時自動補查 `一點`、`一点`；查 `小孩儿` 時自動補查 `小孩`。
 - **安全字典管理與內建教學**：
 - 管理字典首頁只顯示字典名稱與「使用中／暫停使用」，點字典才展開來源、大小、詞條數，以及加入／移除 KOReader 或刪除等進階操作。
-- `zhdict.koplugin/dicts/` 內的教育部字典皆唯讀保護，不可刪除；三／四字典包可分別把各本字典加入 `koreader/data/dict/zhdict_<資料夾名>/`。
+- `pocketdictionary.koplugin/dicts/` 內的教育部字典皆唯讀保護，不可刪除；三／四字典包可分別把各本字典加入 `koreader/data/dict/zhdict_<資料夾名>/`。
 - 新增字典集中為「下載字典」；重新掃描、全部啟用與刪除外部字典收在「更多」。
 - 外部字典刪除前會顯示位置與大小並二次確認，只刪除對應 StarDict 檔案，且會拒絕 symlink 路徑。
   - 掃描、複製與刪除會拒絕 symlink 路徑；外部字典刪除只接受掃描時記錄的同名 StarDict companion 檔案，避免透過連結或竄改的路徑刪到字典目錄外。
@@ -52,16 +52,18 @@
 
 提供三種打包版本（教育部字典資料不納入 Git 歷史，由 Release 流程或本機腳本自動產生）：
 
-- **`zhdict.koplugin.zip`**：輕量外掛本體，會自動讀取 `koreader/data/dict/` 內的 StarDict 字典。
-- **`zhdict.koplugin-with-moedict.zip`**：含教育部最新版《重編國語辭典修訂本》。
-- **`zhdict.koplugin-with-all-moe-dicts.zip`**：另加《國語小字典》、《國語辭典簡編本》與《成語典》，每本均附官方使用說明。
+- **`pocketdictionary.koplugin.zip`**：輕量外掛本體，會自動讀取 `koreader/data/dict/` 內的 StarDict 字典。
+- **`pocketdictionary.koplugin-with-moedict.zip`**：含教育部最新版《重編國語辭典修訂本》。
+- **`pocketdictionary.koplugin-with-all-moe-dicts.zip`**：依序內建《教育部重編國語辭典修訂本》、《國語辭典簡編本》、《國語小字典》與《教育部成語典》，每本均附官方使用說明。
 
 1. 前往 [Releases](https://github.com/aminztw/zhdict.koplugin/releases/latest) 下載任一壓縮檔並解壓縮。
-2. 將整個 `zhdict.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
-   - **Kindle**：`koreader/plugins/zhdict.koplugin/`
-   - **Kobo**：`.adds/koreader/plugins/zhdict.koplugin/`
-   - **Android**：`/sdcard/koreader/plugins/zhdict.koplugin/`
+2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
+   - **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
+   - **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`
+   - **Android**：`/sdcard/koreader/plugins/pocketdictionary.koplugin/`
 3. 重新啟動 KOReader。
+
+> **從舊版升級**：若原先已安裝 `zhdict.koplugin/`，請先移除或改名舊資料夾，再複製新的 `pocketdictionary.koplugin/`，避免兩個外掛同時載入。原有 `zhdict_*` 設定、歷史與收藏會保留。
 
 ### 新增其他字典
 
@@ -72,7 +74,7 @@
 ### 字典目錄與平台相容
 
 - 字典根目錄沿用 KOReader 的設定優先順序：Reader 已載入的 `dictionary.data_dir` → `G_defaults` 的 `STARDICT_DATA_DIR` → 環境變數 `STARDICT_DATA_DIR` → `DataStorage` 預設的 `data/dict/`。
-- 外掛也會自動掃描同根目錄的 `_ext` 路徑，以及外掛自己的 `zhdict.koplugin/dicts/`。若 KOReader 設定了自訂根目錄，字典掃描、查詢、複製與移除萌典都會使用同一路徑。
+- 外掛也會自動掃描同根目錄的 `_ext` 路徑，以及外掛自己的 `pocketdictionary.koplugin/dicts/`。若 KOReader 設定了自訂根目錄，字典掃描、查詢、複製與移除萌典都會使用同一路徑。
 - Android 會呼叫 KOReader 內附的 `libsdcv.so`，並以該裝置的 `nativeLibraryDir` 設定 `LD_LIBRARY_PATH`，確保 `libc++` 等原生相依程式庫可載入。
 - 首頁、紀錄與搜尋列會依可用寬度重新計算輸入區；搜尋框太窄時會隱藏清除鈕，列表與搜尋框的內容寬度也會扣除實際邊框厚度，避免窄螢幕貼邊或裁切。
 
@@ -88,7 +90,7 @@
 
 ## English Summary
 
-**LexReader** (`zhdict.koplugin`) is a lightweight **standalone full-screen offline dictionary** plugin for KOReader. It removes all background reading/lookup hooks for zero idle overhead, and opens from **Search → LexReader**, directly from the Reader highlight menu, or via a Dispatcher gesture / QuickMenu shortcut. It supports installed StarDict dictionaries, exact-first `sdcv` lookups with deduplicated targeted directory routing, OpenCC conversion, common Taiwan variants, optional erhua stripping, and English inflection stemming. It honors KOReader’s custom `STARDICT_DATA_DIR`, prepares Android native-library paths, and rejects symlink paths during dictionary scan/copy/delete. The responsive 5-language UI provides home shortcuts for history, favorites, and guide; dictionary management, settings, and exit are grouped in the top-right overflow menu. It includes SVG branding, separate UI/body fonts, cross-reference navigation, repeat-search fuzzy fallback, and one-tap dictionary relookup. The technical `zhdict` identifiers remain unchanged for installation and upgrade compatibility.
+**Pocket Dictionary** (`pocketdictionary.koplugin`) is a lightweight **standalone full-screen offline dictionary** plugin for KOReader. It removes all background reading/lookup hooks for zero idle overhead, and opens from **Search → Pocket Dictionary**, directly from the Reader highlight menu, or via a Dispatcher gesture / QuickMenu shortcut. It supports installed StarDict dictionaries, exact-first `sdcv` lookups with deduplicated targeted directory routing, OpenCC conversion, common Taiwan variants, optional erhua stripping, and English inflection stemming. It honors KOReader’s custom `STARDICT_DATA_DIR`, prepares Android native-library paths, and rejects symlink paths during dictionary scan/copy/delete. The responsive 5-language UI provides home shortcuts for history, favorites, and guide; dictionary management, settings, and exit are grouped in the top-right overflow menu. Internal `zhdict_*` files and settings remain unchanged so an upgrade preserves preferences, history, and favorites.
 
 ---
 

@@ -1,6 +1,6 @@
 # Dictionary Table Credits and Licenses
 
-The plugin source code in `zhdict.koplugin` is licensed under **GNU GPLv3** ([`LICENSE`](LICENSE)).
+The plugin source code in `pocketdictionary.koplugin` is licensed under **GNU GPLv3** ([`LICENSE`](LICENSE)).
 Bundled conversion tables and optional bundled dictionary data are separate data aggregates
 governed by their own upstream licenses below.
 

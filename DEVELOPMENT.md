@@ -1,15 +1,15 @@
-# LexReader Development Guide
+# Pocket Dictionary Development Guide
 
 This is the handoff document for maintainers and AI coding agents. Read it before
 changing UI, dictionary data, packaging, or licenses.
 
 ## Product and compatibility identity
 
-- Product name: **LexReader — 隨身辭典**
-- Technical/plugin name: **`zhdict.koplugin`**
+- Product name: **Pocket Dictionary — 隨身辭典**
+- KOReader plugin ID/package: **`pocketdictionary.koplugin`**
 - Dispatcher action: `zhdict_open`
-- Existing setting keys and plugin directory names must remain `zhdict_*` unless
-  a migration is implemented.
+- Internal files and setting keys remain `zhdict_*` for data compatibility
+  unless a migration is implemented.
 - The plugin supports original KOReader and `koreader-tategumi`.
 - It intentionally has no `LanguageSupport` hook and must not add background
   reading/page hooks.
@@ -69,6 +69,10 @@ Detailed metadata and built-in copy/remove/delete actions belong in the
 per-dictionary details dialog. Rescan, enable-all, and external deletion belong
 in More.
 
+Data and license information belongs in the read-only “Data and license”
+page opened from More. It must not be added to the primary picker or the
+GPL software-license block.
+
 Do not put technical fields or long file metadata back into the primary list.
 
 ## MOE dictionary data
@@ -112,16 +116,16 @@ python3 -m py_compile tools/*.py
 
 Packaging outputs:
 
-- lightweight: `zhdict.koplugin.zip`
-- revised dictionary: `zhdict.koplugin-with-moedict.zip`
-- all four MOE dictionaries: `zhdict.koplugin-with-all-moe-dicts.zip`
+- lightweight: `pocketdictionary.koplugin.zip` (contains `pocketdictionary.koplugin/`)
+- revised dictionary: `pocketdictionary.koplugin-with-moedict.zip`
+- all four MOE dictionaries: `pocketdictionary.koplugin-with-all-moe-dicts.zip`
 
 Release workflow is authoritative for CI packaging. Never commit generated
 dictionary binaries; `dist/` and Python caches are ignored.
 
 When reproducing local Release packages, stage a clean lightweight folder first,
 then add revised data and finally all four MOE dictionaries. Do not copy a
-full-data `dist/zhdict.koplugin/` into the lightweight ZIP.
+full-data `dist/pocketdictionary.koplugin/` into the lightweight ZIP.
 
 ## Before considering a change complete
 
