@@ -248,7 +248,11 @@ function SdcvBackend.decodeUnicodeEscapes(text)
     if type(text) ~= "string" or text == "" then
         return text or ""
     end
-    local decoded = text:gsub("\\u([Dd][89ABab]%x%x)\\u([Dd][CcDdEeFf]%x%x)", function(high, low)
+    local decoded = text
+    for _ = 1, 4 do
+        local before = decoded
+        decoded = decoded:gsub("\\\\+", "\\")
+        decoded = decoded:gsub("\\u([Dd][89ABab]%x%x)\\u([Dd][CcDdEeFf]%x%x)", function(high, low)
         local hi = tonumber(high, 16)
         local lo = tonumber(low, 16)
         if hi and lo and hi >= 0xD800 and hi <= 0xDBFF
@@ -257,15 +261,23 @@ function SdcvBackend.decodeUnicodeEscapes(text)
             return utf8FromCodepoint(cp) or ("\\u" .. high .. "\\u" .. low)
         end
         return "\\u" .. high .. "\\u" .. low
-    end)
-    decoded = decoded:gsub("\\u(%x%x%x%x)", function(hex)
-        local cp = tonumber(hex, 16)
-        return utf8FromCodepoint(cp) or ("\\u" .. hex)
-    end)
-    decoded = decoded:gsub("\\U(%x%x%x%x%x%x%x%x)", function(hex)
-        local cp = tonumber(hex, 16)
-        return utf8FromCodepoint(cp) or ("\\U" .. hex)
-    end)
+        end)
+        decoded = decoded:gsub("\\u(%x%x%x%x)", function(hex)
+            local cp = tonumber(hex, 16)
+            return utf8FromCodepoint(cp) or ("\\u" .. hex)
+        end)
+        decoded = decoded:gsub("\\U(%x%x%x%x%x%x%x%x)", function(hex)
+            local cp = tonumber(hex, 16)
+            return utf8FromCodepoint(cp) or ("\\U" .. hex)
+        end)
+        decoded = decoded:gsub("\\u%{(%x+)%}", function(hex)
+            local cp = tonumber(hex, 16)
+            return utf8FromCodepoint(cp) or ("\\u{" .. hex .. "}")
+        end)
+        if decoded == before then
+            break
+        end
+    end
     return decoded
 end
 
@@ -352,9 +364,9 @@ function SdcvBackend.parseJsonOutput(raw, json_decode)
                                 local item = decoded[j]
                                 if type(item) == "table" and (item.definition ~= nil or item.word ~= nil) then
                                     entries[#entries + 1] = {
-                                        dict = tostring(item.dict or ""),
-                                        word = tostring(item.word or ""),
-                                        definition = tostring(item.definition or ""),
+                                        dict = SdcvBackend.decodeUnicodeEscapes(tostring(item.dict or "")),
+                                        word = SdcvBackend.decodeUnicodeEscapes(tostring(item.word or "")),
+                                        definition = SdcvBackend.decodeUnicodeEscapes(tostring(item.definition or "")),
                                     }
                                 end
                             end

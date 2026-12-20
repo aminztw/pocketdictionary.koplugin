@@ -777,6 +777,7 @@ describe("zhdict sdcv backend", function()
         assert(escaped:find("<h2>圖書館</h2>", 1, true), "Unicode escapes in word must decode")
         assert(escaped:find("教育部", 1, true), "Unicode escapes in dictionary and definition must decode")
         assert.is_nil(escaped:find("\\u6559", 1, true), "literal Unicode escape text must not remain")
+        assert.are.equal("教育部", SdcvBackend.decodeUnicodeEscapes("\\\\u6559\\\\u80B2\\\\u90E8"))
 
         local plain = SdcvBackend.formatEntryPlainText({
             dict = "萌典",
