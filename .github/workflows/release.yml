@@ -147,7 +147,7 @@ jobs:
              - **Android**：`/sdcard/koreader/plugins/pocketdictionary.koplugin/`
           3. 重新啟動 KOReader，即可從 **🔍 搜尋 → 隨身辭典**、閱讀反白選單或綁定手勢開啟獨立全螢幕離線隨身辭典。
 
-          **從舊版升級**：請先移除或改名既有的 `zhdict.koplugin/`，再安裝新的 `pocketdictionary.koplugin/`，避免同時載入兩份外掛；原有 `zhdict_*` 設定、歷史與收藏會保留。
+          **從舊版升級**：先移除或改名舊的 `zhdict.koplugin/`，再安裝 `pocketdictionary.koplugin/`；原有 `zhdict_*` 設定、歷史與收藏會保留。
 
           ---
 
