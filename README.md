@@ -114,4 +114,8 @@
 
 ## English Summary
 
-**Pocket Dictionary** is a standalone, offline dictionary plugin for KOReader. Install it from Releases, restart KOReader, then open **Search → Pocket Dictionary**. It supports multiple StarDict dictionaries, Chinese variant lookup, English stemming, history, favorites, adjustable typography, and dictionary management—without adding background hooks to normal reading.
+**Pocket Dictionary** is a focused, offline-first dictionary plugin for KOReader that keeps definitions one tap away while you read.
+
+Built for distraction-free reading on Kindle, Kobo, Android, and other KOReader devices, it gives you a full-screen dictionary with fast exact-first search, multiple StarDict dictionaries, recent searches, favorites, cross-reference navigation, adjustable fonts, and a clean, multilingual interface.
+
+It supports several languages and dictionaries, works without a network, and adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.
