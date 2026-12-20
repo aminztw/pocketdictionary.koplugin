@@ -118,4 +118,4 @@
 
 Built for distraction-free reading on Kindle, Kobo, Android, and other KOReader devices, it gives you a full-screen dictionary with fast exact-first search, multiple StarDict dictionaries, recent searches, favorites, cross-reference navigation, adjustable fonts, and a clean, multilingual interface.
 
-It supports several languages and dictionaries, works without a network, and adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.
+Built-in dictionaries can be copied into KOReader's personal dictionary library and managed independently—enable only the dictionaries you need, disable the rest, or keep all of them available for different languages and subjects. It works without a network and adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.
