@@ -97,6 +97,9 @@ local closed_widgets = {}
 local next_tick_callbacks = {}
 local dirty_count = 0
 local scroll_free_count = 0
+local emblem_free_count = 0
+local keyboard_shown_count = 0
+local keyboard_closed_count = 0
 local language_support_called = false
 
 local fake_store = { language = "zh_TW" }
@@ -159,6 +162,7 @@ package.preload["device"] = function()
             scaleBySize = function(_, n) return n end,
         },
         hasKeys = function() return true end,
+        hasDPad = function() return true end,
         isAndroid = function() return false end,
         input = {
             group = {
@@ -171,7 +175,12 @@ package.preload["device"] = function()
 end
 
 package.preload["ffi/blitbuffer"] = function()
-    return { COLOR_WHITE = 0xFFFFFFFF }
+    return {
+        COLOR_WHITE = 0xFFFFFFFF,
+        COLOR_GRAY = 0x888888FF,
+        COLOR_DARK_GRAY = 0x444444FF,
+        COLOR_BLACK = 0x000000FF,
+    }
 end
 
 package.preload["ui/font"] = function()
@@ -180,7 +189,7 @@ package.preload["ui/font"] = function()
     }
 end
 
-package.preload["ui/geometry/geom"] = function()
+package.preload["ui/geometry"] = function()
     local Geom = {}
     Geom.__index = Geom
     function Geom:new(o)
@@ -223,23 +232,95 @@ end
 package.preload["ui/widget/container/centercontainer"] = function()
     return makeWidgetClass()
 end
+package.preload["ui/widget/textwidget"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/container/bottomcontainer"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/overlapgroup"] = function()
+    return makeWidgetClass()
+end
 package.preload["ui/widget/verticalgroup"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/verticalspan"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/horizontalgroup"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/horizontalspan"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/button"] = function()
+    return makeWidgetClass()
+end
+package.preload["ui/widget/iconwidget"] = function()
+    local IconWidget = makeWidgetClass()
+    function IconWidget:free()
+        emblem_free_count = emblem_free_count + 1
+    end
+    return IconWidget
+end
+package.preload["ui/widget/imagewidget"] = function()
+    local ImageWidget = makeWidgetClass()
+    function ImageWidget:free()
+        emblem_free_count = emblem_free_count + 1
+    end
+    return ImageWidget
+end
+package.preload["ui/renderimage"] = function()
+    return {
+        renderSVGImageFile = function(_, path, w, h)
+            return { path = path, w = w, h = h }
+        end,
+    }
+end
+package.preload["ui/widget/linewidget"] = function()
     return makeWidgetClass()
 end
 package.preload["ui/widget/titlebar"] = function()
     return makeWidgetClass()
 end
 package.preload["ui/widget/buttontable"] = function()
-    return makeWidgetClass()
+    local ButtonTable = makeWidgetClass()
+    function ButtonTable:getButtonById() return nil end
+    return ButtonTable
 end
 package.preload["ui/widget/buttondialog"] = function()
     return makeWidgetClass()
+end
+package.preload["ui/widget/confirmbox"] = function()
+    local ConfirmBox = makeWidgetClass()
+    ConfirmBox._kind = "confirmbox"
+    return ConfirmBox
+end
+package.preload["ui/widget/infomessage"] = function()
+    local InfoMessage = makeWidgetClass()
+    InfoMessage._kind = "infomessage"
+    return InfoMessage
+end
+package.preload["ui/widget/textviewer"] = function()
+    local TextViewer = makeWidgetClass()
+    TextViewer._kind = "textviewer"
+    return TextViewer
 end
 package.preload["ui/widget/inputdialog"] = function()
     local InputDialog = makeWidgetClass()
     function InputDialog:getInputText() return self.input or "" end
     function InputDialog:onShowKeyboard() end
     return InputDialog
+end
+package.preload["ui/widget/inputtext"] = function()
+    local InputText = makeWidgetClass()
+    function InputText:getText() return self.text or "" end
+    function InputText:setText(t) self.text = t or "" end
+    function InputText:focus() self.focused = true end
+    function InputText:unfocus() self.focused = false end
+    function InputText:onShowKeyboard() keyboard_shown_count = keyboard_shown_count + 1 end
+    function InputText:onCloseKeyboard() keyboard_closed_count = keyboard_closed_count + 1 end
+    return InputText
 end
 package.preload["ui/widget/textboxwidget"] = function()
     return makeWidgetClass()
@@ -266,6 +347,8 @@ local root_dir = spec_dir:match("^(.*)[/\\][^/\\]+$") or "."
 local Converter = dofile(root_dir .. "/zhdict_converter.lua")
 local SdcvBackend = dofile(root_dir .. "/zhdict_sdcv.lua")
 local History = dofile(root_dir .. "/zhdict_history.lua")
+local DictMgr = dofile(root_dir .. "/zhdict_dictmgr.lua")
+local Fonts = dofile(root_dir .. "/zhdict_fonts.lua")
 local ZhDictWindow = dofile(root_dir .. "/zhdict_ui.lua")
 local l10n_fn = dofile(root_dir .. "/zhdict_l10n.lua")
 
@@ -331,6 +414,12 @@ describe("zhdict sdcv backend", function()
         assert.are.equal(2, #res, "duplicate entry should be removed")
         assert.are.equal("图书馆", res[1].word, "original query should sort before converted candidate")
         assert.are.equal("圖書館", res[2].word)
+        local cached_res = backend:lookupWords({ "图书馆", "圖書館" }, {
+            exact = true,
+            enabled_dicts = { "D1" },
+        })
+        assert.are.equal(res, cached_res, "identical lookup should return cached result table")
+        assert.are.equal(1, #seen_cmds, "identical lookup should not invoke sdcv again")
 
         local fuzzy_res = backend:lookupWords({ "w1", "w2", "w3", "w4" }, {
             exact = false,
@@ -340,9 +429,228 @@ describe("zhdict sdcv backend", function()
         assert.is_false(seen_cmds[2]:find("--exact-search", 1, true) ~= nil, "fuzzy search must omit --exact-search")
         assert(seen_cmds[2]:find("'w1'", 1, true) and seen_cmds[2]:find("'w2'", 1, true))
         assert.is_nil(seen_cmds[2]:find("'w3'", 1, true), "fuzzy search must cap candidate words")
+
+        backend:lookupWords({ "-leading-option" }, { exact = true })
+        local option_cmd = seen_cmds[#seen_cmds]
+        assert(option_cmd:find("-- '-leading-option'", 1, true),
+            "option-like words must follow sdcv's -- terminator: " .. option_cmd)
+
+        backend:listDictionaries(true)
+        backend:lookupWords({ "图书馆", "圖書館" }, {
+            exact = true,
+            enabled_dicts = { "D1" },
+        })
+        assert.is_true(#seen_cmds > 4, "dictionary refresh must invalidate lookup cache")
+    end)
+
+    it("honors configured dictionary roots and prepares Android native-library lookups", function()
+        local prev_defaults = _G.G_defaults
+        local prev_lfs_loaded = package.loaded["libs/libkoreader-lfs"]
+        local prev_lfs_preload = package.preload["libs/libkoreader-lfs"]
+        local prev_device_loaded = package.loaded["device"]
+        local prev_device_preload = package.preload["device"]
+        local prev_android_loaded = package.loaded["android"]
+        local prev_android_preload = package.preload["android"]
+
+        _G.G_defaults = {
+            readSetting = function(_, key)
+                if key == "STARDICT_DATA_DIR" then
+                    return "/custom/dicts"
+                end
+            end,
+        }
+        local fake_lfs = {
+            attributes = function(path, field)
+                if field == "mode" and (path == "/custom/dicts" or path == "/custom/dicts_ext"
+                    or path == "/reader/dicts" or path == "/reader/dicts_ext") then
+                    return "directory"
+                end
+                return nil
+            end,
+            symlinkattributes = function(path, field)
+                local qp = shQuote(path)
+                if field == "mode" and os.execute("test -L " .. qp .. " 2>/dev/null") == 0 then
+                    return "link"
+                end
+                return fake_lfs.attributes(path, field)
+            end,
+            currentdir = function() return "/" end,
+        }
+        package.loaded["libs/libkoreader-lfs"] = nil
+        package.preload["libs/libkoreader-lfs"] = function() return fake_lfs end
+
+        local configured = SdcvBackend:new{ sdcv_bin = "sdcv", plugin_dir = "/missing/plugin" }
+        local configured_dirs = configured:getDataDirs()
+        assert.is_true(hasValue(configured_dirs, "/custom/dicts"))
+        assert.is_true(hasValue(configured_dirs, "/custom/dicts_ext"))
+        assert.is_false(hasValue(configured_dirs, "./data/dict"),
+            "configured roots must not fall back to the default relative directory")
+
+        local reader_configured = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            plugin_dir = "/missing/plugin",
+            dictionary_dir = "/reader/dicts",
+        }
+        local reader_dirs = reader_configured:getDataDirs()
+        assert.is_true(hasValue(reader_dirs, "/reader/dicts"))
+        assert.is_false(hasValue(reader_dirs, "/custom/dicts"),
+            "Reader dictionary root must take priority over G_defaults")
+
+        local android_device = { isAndroid = function() return true end }
+        package.loaded["device"] = android_device
+        package.preload["device"] = function() return android_device end
+        package.loaded["android"] = { nativeLibraryDir = "/data/app/lib/arm64" }
+        package.preload["android"] = nil
+        assert.are.equal(
+            "LD_LIBRARY_PATH='/data/app/lib/arm64' sdcv --list-dicts",
+            SdcvBackend.prepareCommand("sdcv --list-dicts")
+        )
+
+        _G.G_defaults = prev_defaults
+        package.loaded["libs/libkoreader-lfs"] = prev_lfs_loaded
+        package.preload["libs/libkoreader-lfs"] = prev_lfs_preload
+        package.loaded["device"] = prev_device_loaded
+        package.preload["device"] = prev_device_preload
+        package.loaded["android"] = prev_android_loaded
+        package.preload["android"] = prev_android_preload
+    end)
+
+    it("deduplicates directory aliases/inodes and routes lookups only to owning directories", function()
+        local fake_lfs = {
+            currentdir = function() return "/mnt/us/koreader/" end,
+            attributes = function(path, field)
+                if field == "mode" then
+                    return "directory"
+                elseif field == "dev" then
+                    return 42
+                elseif field == "ino" then
+                    if path == "/mnt/us/koreader/data/dict" or path == "./data/dict" or path == "/symlink/dict" then
+                        return 1001
+                    elseif path == "/mnt/us/koreader/data/dict_ext" then
+                        return 1002
+                    end
+                    return 1003
+                end
+                return nil
+            end,
+        }
+        local deduped = SdcvBackend.dedupeDirs({
+            "/mnt/us/koreader/data/dict/",
+            "./data/dict",
+            "/symlink/dict",
+            "/mnt/us/koreader//data/dict_ext/",
+            "/other/dicts",
+        }, { lfs = fake_lfs })
+        assert.are.equal(3, #deduped)
+        assert.are.equal("/mnt/us/koreader/data/dict", deduped[1])
+        assert.are.equal("/mnt/us/koreader/data/dict_ext", deduped[2])
+        assert.are.equal("/other/dicts", deduped[3])
+
+        local seen_cmds = {}
+        local backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            data_dirs = { "/dir/main", "/dir/empty", "/dir/plugin" },
+            json_decode = fakeJsonDecode,
+            runner = function(cmd)
+                seen_cmds[#seen_cmds + 1] = cmd
+                if cmd:find("--list-dicts", 1, true) then
+                    if cmd:find("'/dir/main'", 1, true) then
+                        return "Dictionary's name    Word count\nCEDICT    120000\n"
+                    elseif cmd:find("'/dir/plugin'", 1, true) then
+                        return "Dictionary's name    Word count\nMoedict    161194\n"
+                    end
+                    return "Dictionary's name    Word count\n"
+                end
+                return '[{"dict":"Moedict","word":"字","definition":"def"}]'
+            end,
+        }
+
+        local listed = backend:listDictionaries()
+        assert.are.equal(2, #listed)
+
+        seen_cmds = {}
+        local res1, err1 = backend:lookupWords({ "字" }, { enabled_dicts = { "Moedict" } })
+        assert.is_nil(err1)
+        assert.are.equal(1, #res1)
+        assert.are.equal(1, #seen_cmds, "single selected dict should invoke sdcv only once")
+        assert(seen_cmds[1]:find("--data-dir '/dir/plugin'", 1, true))
+        assert(seen_cmds[1]:find("-u 'Moedict'", 1, true))
+
+        seen_cmds = {}
+        local _, err2 = backend:lookupWords({ "字" }, {})
+        assert.is_nil(err2)
+        assert.are.equal(2, #seen_cmds, "all-dict lookup should skip empty directories")
+        assert(seen_cmds[1]:find("--data-dir '/dir/main'", 1, true))
+        assert(seen_cmds[2]:find("--data-dir '/dir/plugin'", 1, true))
+
+        seen_cmds = {}
+        local _, err3 = backend:lookupWords({ "字" }, { enabled_dicts = { "CEDICT", "Moedict" } })
+        assert.is_nil(err3)
+        assert.are.equal(2, #seen_cmds, "multi-dir selection should skip empty dir")
+        assert(seen_cmds[1]:find("--data-dir '/dir/main'", 1, true))
+        assert(seen_cmds[1]:find("-u 'CEDICT'", 1, true))
+        assert.is_nil(seen_cmds[1]:find("-u 'Moedict'", 1, true))
+        assert(seen_cmds[2]:find("--data-dir '/dir/plugin'", 1, true))
+        assert(seen_cmds[2]:find("-u 'Moedict'", 1, true))
+        assert.is_nil(seen_cmds[2]:find("-u 'CEDICT'", 1, true))
+
+        seen_cmds = {}
+        local _, err4 = backend:lookupWords({ "字" }, { enabled_dicts = { "UnknownDict" } })
+        assert.is_nil(err4)
+        assert.are.equal(3, #seen_cmds, "unknown dict name should fall back to all dirs")
+    end)
+
+    it("discovers bundled plugin dicts directory in getDataDirs", function()
+        local backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            plugin_dir = "/fake/plugin",
+        }
+        local dirs = backend:getDataDirs()
+        assert.is_true(hasValue(dirs, "/fake/plugin/dicts"), "getDataDirs must include plugin_dir/dicts")
+    end)
+
+    it("discovers rapidjson decoder when json module is absent", function()
+        local prev_loaded = package.loaded["json"]
+        local prev_preload = package.preload["json"]
+        local prev_rj_loaded = package.loaded["rapidjson"]
+        local prev_rj_preload = package.preload["rapidjson"]
+
+        package.loaded["json"] = nil
+        package.preload["json"] = nil
+        package.loaded["rapidjson"] = nil
+        package.preload["rapidjson"] = function()
+            return { decode = fakeJsonDecode }
+        end
+
+        local backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            data_dirs = { "/fake/dict" },
+        }
+        assert.are.equal(fakeJsonDecode, backend:getJsonDecode())
+
+        package.loaded["json"] = prev_loaded
+        package.preload["json"] = prev_preload
+        package.loaded["rapidjson"] = prev_rj_loaded
+        package.preload["rapidjson"] = prev_rj_preload
+    end)
+
+    it("linkifies cross-references and extracts zhdict link words safely", function()
+        local linked = SdcvBackend.linkifyHtml('參見「壯族」條。也作「擺劃」。似：快樂、高興<br/>反：悲傷<br/>「議」的異體字')
+        assert(linked:find('<a href="zhdict:', 1, true), "cross-references should become zhdict anchors")
+        assert(linked:find('>壯族</a>', 1, true))
+        assert(linked:find('>擺劃</a>', 1, true))
+        assert(linked:find('>快樂</a>、', 1, true))
+        assert(linked:find('>高興</a>', 1, true))
+        assert(linked:find('>悲傷</a>', 1, true))
+        assert(linked:find('>議</a>」的異體字', 1, true))
+
+        assert.are.equal("壯族", SdcvBackend.extractLinkWord({ uri = "zhdict:%E5%A3%AF%E6%97%8F" }))
+        assert.are.equal("圖書館", SdcvBackend.extractLinkWord("bword://圖書館"))
+        assert.is_nil(SdcvBackend.extractLinkWord("https://example.com"))
     end)
 
     it("formats HTML and plain-text entries cleanly", function()
+        assert(SdcvBackend.DEFAULT_CSS:find("@page { margin: 0; }", 1, true), "CSS must reset MuPDF @page margins")
         local html = SdcvBackend.formatEntryHtml({
             dict = "萌典",
             word = "圖書館",
@@ -361,6 +669,109 @@ describe("zhdict sdcv backend", function()
         }, "图书馆", 1, 2)
         assert(plain:find("图书馆 -> 圖書館", 1, true))
         assert(plain:find("第一行\n第二行", 1, true))
+    end)
+end)
+
+describe("zhdict fonts", function()
+    it("parses paths, filters supported extensions, sorts user fonts first, and deduplicates", function()
+        local dir, file = Fonts.splitPath("/mnt/us/fonts/LXGWWenKaiTC-Regular.ttf")
+        assert.are.equal("/mnt/us/fonts", dir)
+        assert.are.equal("LXGWWenKaiTC-Regular.ttf", file)
+        assert.are.equal("LXGWWenKaiTC-Regular", Fonts.displayName("/mnt/us/fonts/LXGWWenKaiTC-Regular.ttf"))
+        assert.is_true(Fonts.isSupportedFontFile("abc.TTF"))
+        assert.is_true(Fonts.isSupportedFontFile("abc.otf"))
+        assert.is_false(Fonts.isSupportedFontFile("._abc.ttf"))
+        assert.is_false(Fonts.isSupportedFontFile("readme.txt"))
+
+        local list = Fonts.listFonts{
+            user_dirs = { "/mnt/us/fonts" },
+            dir_scanner = function(d)
+                if d == "/mnt/us/fonts" then
+                    return {
+                        "/mnt/us/fonts/ZFont.ttf",
+                        "/mnt/us/fonts/._junk.ttf",
+                        "/mnt/us/fonts/AFont.otf",
+                    }
+                end
+                return {}
+            end,
+            font_list = {
+                "/app/fonts/NotoSans.ttf",
+                "/mnt/us/fonts/AFont.otf",
+            },
+        }
+        assert.are.equal(3, #list)
+        assert.are.equal("AFont", list[1].name)
+        assert.is_true(list[1].is_user)
+        assert.are.equal("ZFont", list[2].name)
+        assert.is_true(list[2].is_user)
+        assert.are.equal("NotoSans", list[3].name)
+        assert.is_false(list[3].is_user)
+    end)
+
+    it("builds @font-face CSS with CJK fallback chain and falls back cleanly when font is missing", function()
+        local base_css = "@page { margin: 0; }\nbody { line-height: 1.5; }"
+        local css, res_dir = Fonts.buildBodyCss(base_css, "/mnt/us/fonts/MyFont.ttf", function() return true end)
+        assert.are.equal("/mnt/us/fonts", res_dir)
+        assert(css:find("@font-face", 1, true))
+        assert(css:find('url("MyFont.ttf")', 1, true))
+        assert(css:find("Noto Serif CJK TC", 1, true), "CSS must include CJK fallback stack")
+
+        local fb_css, fb_dir = Fonts.buildBodyCss(base_css, "/missing/font.ttf", function() return false end)
+        assert.are.equal(base_css, fb_css)
+        assert.is_nil(fb_dir)
+    end)
+
+    it("caches font scan results until force_refresh or clearCache", function()
+        Fonts.clearCache()
+        local scans = 0
+        local function scanner(d)
+            if d == "/mnt/us/fonts" then
+                scans = scans + 1
+                return { "/mnt/us/fonts/CacheTest-" .. tostring(scans) .. ".ttf" }
+            end
+            return {}
+        end
+
+        local list1 = Fonts.listFonts{
+            cache = true,
+            user_dirs = { "/mnt/us/fonts" },
+            dir_scanner = scanner,
+            font_list = {},
+        }
+        assert.are.equal(1, scans)
+        assert.are.equal("CacheTest-1", list1[1].name)
+
+        local list2 = Fonts.listFonts{
+            cache = true,
+            user_dirs = { "/mnt/us/fonts" },
+            dir_scanner = scanner,
+            font_list = {},
+        }
+        assert.are.equal(1, scans, "cached call must not re-scan directory")
+        assert.are.equal("CacheTest-1", list2[1].name)
+
+        local list3 = Fonts.listFonts{
+            cache = true,
+            force_refresh = true,
+            user_dirs = { "/mnt/us/fonts" },
+            dir_scanner = scanner,
+            font_list = {},
+        }
+        assert.are.equal(2, scans, "force_refresh must re-scan directory")
+        assert.are.equal("CacheTest-2", list3[1].name)
+
+        Fonts.clearCache()
+        local list4 = Fonts.listFonts{
+            cache = true,
+            user_dirs = { "/mnt/us/fonts" },
+            dir_scanner = scanner,
+            font_list = {},
+        }
+        assert.are.equal(3, scans, "clearCache must invalidate cached font list")
+        assert.are.equal("CacheTest-3", list4[1].name)
+
+        Fonts.clearCache()
     end)
 end)
 
@@ -391,6 +802,16 @@ describe("zhdict history", function()
         assert.is_true(hist:remove("硬體"))
         assert.are.equal(2, #hist:list())
 
+        -- Favorites store with custom setting key + contains/toggle
+        fake_store.zhdict_favorites = nil
+        local fav = History:new(10, "zhdict_favorites")
+        assert.is_false(fav:contains("萌典"))
+        assert.is_true(fav:toggle("萌典"))
+        assert.is_true(fav:contains("萌典"))
+        assert.are.equal("萌典", fake_store.zhdict_favorites[1])
+        assert.is_false(fav:toggle("萌典"))
+        assert.is_false(fav:contains("萌典"))
+
         hist:clear()
         assert.are.equal(0, #hist:list())
         assert.are.equal(0, #fake_store.zhdict_history)
@@ -400,17 +821,37 @@ end)
 describe("zhdict standalone plugin", function()
     it("loads _meta.lua and zhdict_l10n.lua with locale resolution", function()
         fake_store.language = "zh_TW"
+        fake_store.zhdict_ui_lang = nil
         local meta = dofile(root_dir .. "/_meta.lua")
-        assert.are.equal("中文辭典", meta.fullname)
+        assert.are.equal("隨身辭典", meta.fullname)
         assert(type(meta.description) == "string" and #meta.description > 0)
 
         fake_store.language = "zh_CN"
         local l10n = dofile(root_dir .. "/zhdict_l10n.lua")
-        assert.are.equal("中文词典", l10n("Chinese Dictionary"))
+        assert.are.equal("随身词典", l10n("Pocket Dictionary"))
+
+        fake_store.language = "ja"
+        assert.are.equal("ポケット辞典", l10n("Pocket Dictionary"))
+        assert.are.equal("「foo」に「bar」が見つかりません", string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
+
+        fake_store.language = "ko"
+        assert.are.equal("포켓 사전", l10n("Pocket Dictionary"))
+        assert.are.equal('"foo"에서 "bar"을(를) 찾을 수 없습니다', string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
 
         fake_store.language = "en"
-        assert.are.equal("Chinese Dictionary", l10n("Chinese Dictionary"))
+        assert.are.equal("LexReader", l10n("Pocket Dictionary"))
+        assert.are.equal('No match in "MoeDict" for "foo"', string.format(l10n('No match in "%s" for "%s"'), "MoeDict", "foo"))
+        assert.are.equal('Re-lookup "foo"', string.format(l10n('Re-lookup "%s"'), "foo"))
+
+        -- Explicit per-plugin UI language override takes priority over KOReader system language
         fake_store.language = "zh_TW"
+        fake_store.zhdict_ui_lang = "en"
+        assert.are.equal("LexReader", l10n("Pocket Dictionary"))
+        fake_store.zhdict_ui_lang = "ja"
+        assert.are.equal("ポケット辞典", l10n("Pocket Dictionary"))
+        fake_store.zhdict_ui_lang = "ko"
+        assert.are.equal("포켓 사전", l10n("Pocket Dictionary"))
+        fake_store.zhdict_ui_lang = nil
     end)
 
     it("registers menu and Dispatcher action without LanguageSupport, shares singleton converter, and opens window", function()
@@ -420,11 +861,17 @@ describe("zhdict standalone plugin", function()
         shown_widgets = {}
 
         local ZhDict = dofile(root_dir .. "/main.lua")
+        local highlight_entries = {}
         local p1 = ZhDict:new{
             ui = {
                 menu = {
                     registerToMainMenu = function(_, mod)
                         registered_menus[#registered_menus + 1] = mod
+                    end,
+                },
+                highlight = {
+                    addToHighlightDialog = function(_, id, factory)
+                        highlight_entries[id] = factory
                     end,
                 },
             },
@@ -437,34 +884,113 @@ describe("zhdict standalone plugin", function()
         assert.are.equal("ZhDictOpen", registered_actions.zhdict_open.event)
         assert.are.equal(1, #registered_menus)
 
+        local prev_fm_loaded = package.loaded["ui/elements/filemanager_menu_order"]
+        local prev_fm_preload = package.preload["ui/elements/filemanager_menu_order"]
+        local prev_rd_loaded = package.loaded["ui/elements/reader_menu_order"]
+        local prev_rd_preload = package.preload["ui/elements/reader_menu_order"]
+        local mock_fm_order = {
+            search = {
+                "search_settings",
+                "----------------------------",
+                "dictionary_lookup",
+                "dictionary_lookup_history",
+                "----------------------------",
+                "wikipedia_lookup",
+            },
+        }
+        local mock_rd_order = {
+            search = {
+                "search_settings",
+                "----------------------------",
+                "dictionary_lookup",
+                "dictionary_lookup_history",
+                "----------------------------",
+                "wikipedia_lookup",
+            },
+        }
+        package.loaded["ui/elements/filemanager_menu_order"] = mock_fm_order
+        package.loaded["ui/elements/reader_menu_order"] = mock_rd_order
+
         local menu_items = {}
         p1:addToMainMenu(menu_items)
+        p1:addToMainMenu(menu_items)
+
+        package.loaded["ui/elements/filemanager_menu_order"] = prev_fm_loaded
+        package.preload["ui/elements/filemanager_menu_order"] = prev_fm_preload
+        package.loaded["ui/elements/reader_menu_order"] = prev_rd_loaded
+        package.preload["ui/elements/reader_menu_order"] = prev_rd_preload
+
         assert.is_true(menu_items.zhdict_standalone ~= nil)
-        assert.are.equal("tools", menu_items.zhdict_standalone.sorting_hint)
+        assert.are.equal("search", menu_items.zhdict_standalone.sorting_hint)
+        assert.are.equal("zhdict_standalone", mock_fm_order.search[1], "must be 1st item in Search menu in FileManager")
+        assert.are.equal("zhdict_standalone", mock_rd_order.search[1], "must be 1st item in Search menu in Reader")
+        assert.are.equal(7, #mock_fm_order.search, "insertion must be idempotent")
+        assert.are.equal(7, #mock_rd_order.search, "insertion must be idempotent")
 
         local conv1 = p1:getConverter()
         local conv2 = p2:getConverter()
         assert.are.equal(conv1, conv2, "converter must be shared singleton across plugin instances")
         assert.is_false(conv1.loaded, "conversion table must remain lazy on init")
 
-        assert.is_true(p1:onZhDictOpen())
+        local opened = p1:onZhDictOpen()
+        local open_error = shown_widgets[#shown_widgets] and shown_widgets[#shown_widgets].text or "no error widget"
+        assert.is_true(opened, "plugin should open: " .. tostring(open_error))
         assert.are.equal(1, #shown_widgets)
-        assert.are.equal("history", shown_widgets[1].view_mode)
+        assert.are.equal("home", shown_widgets[1].view_mode)
+        assert.are.equal(0, #next_tick_callbacks, "home must not schedule a keyboard on first open")
+
+        -- Reader highlight button closes highlight dialog and opens straight to lookup result
+        assert.is_true(type(highlight_entries["06_zhdict"]) == "function", "must register highlight dialog button")
+        local highlight_closed = false
+        local fake_highlight = {
+            selected_text = { text = "  图书馆  " },
+            onClose = function() highlight_closed = true end,
+        }
+        local btn_spec = highlight_entries["06_zhdict"](fake_highlight)
+        assert.are.equal("隨身辭典", btn_spec.text)
+        btn_spec.callback()
+        assert.is_true(highlight_closed, "highlight callback must close highlight dialog")
+        local hl_win = shown_widgets[#shown_widgets]
+        assert.are.equal("result", hl_win.view_mode)
+        assert.are.equal("图书馆", hl_win.current_query)
+        assert.is_true(hl_win.auto_input_shown, "direct highlight lookup must suppress auto keyboard")
+
+        -- body_font_size persists independently and clears when switching preset
+        p1:setOption("body_font_size", 30)
+        assert.are.equal(30, p1:getOptions().body_font_size)
+        p1:setOption("font_size", "large")
+        assert.are.equal("large", p1:getOptions().font_size)
+        assert.is_nil(p1:getOptions().body_font_size)
+        assert.are.equal("raw", p1:getOptions().display_script, "display_script must default to raw")
+        p1:setOption("display_script", "trad")
+        assert.are.equal("trad", p1:getOptions().display_script)
+        p1:setOption("display_script", "invalid")
+        assert.are.equal("trad", p1:getOptions().display_script, "invalid display_script must be ignored")
+        p1:setOption("display_script", "raw")
+        fake_store.zhdict_font_size = nil
+        fake_store.zhdict_body_font_size = nil
+        fake_store.zhdict_display_script = nil
     end)
 
-    it("supports history -> exact lookup -> result navigation -> fuzzy fallback -> free on close", function()
+    it("supports dictionary picker -> auto input dialog -> exact lookup -> result navigation -> fuzzy fallback -> free on close", function()
         fake_store.zhdict_history = nil
         scroll_free_count = 0
+        shown_widgets = {}
         local calls = {}
 
         local conv = Converter:new(root_dir .. "/zhdict_tables.tsv")
-        local hist = History:new(20)
+        local hist = History:new(20, "zhdict_history")
+        local fav = History:new(20, "zhdict_favorites")
+        fake_store.zhdict_favorites = nil
         local backend = SdcvBackend:new{
             sdcv_bin = "sdcv",
             data_dirs = { "/fake/dict" },
             json_decode = fakeJsonDecode,
             runner = function(cmd)
                 calls[#calls + 1] = cmd
+                if cmd:find("--list-dicts", 1, true) then
+                    return "Dictionary's name    Word count\n萌典    162000\n康熙    47000\n"
+                end
                 if cmd:find("--exact-search", 1, true) and cmd:find("圖書館", 1, true) then
                     return '[{"dict":"萌典","word":"圖書館","definition":"收藏書籍之地"}]'
                         .. '[{"dict":"康熙","word":"圖書館","definition":"另一釋義"}]'
@@ -480,49 +1006,896 @@ describe("zhdict standalone plugin", function()
             direction = "both",
             variants = true,
             erhua = true,
+            active_dict = nil,
             disabled_dicts = {},
             font_size = "medium",
             auto_input = false,
+        }
+
+        local fake_fonts = {
+            fileExists = function(p) return p == "/fake/fonts/UI.ttf" or p == "/fake/fonts/Body.ttf" end,
+            splitPath = Fonts.splitPath,
+            displayName = Fonts.displayName,
+            buildBodyCss = function(base, path)
+                return Fonts.buildBodyCss(base, path, function(p) return p == "/fake/fonts/Body.ttf" end)
+            end,
+            listFonts = function()
+                return {
+                    { name = "UI", path = "/fake/fonts/UI.ttf", dir = "/fake/fonts", file = "UI.ttf", is_user = true },
+                    { name = "Body", path = "/fake/fonts/Body.ttf", dir = "/fake/fonts", file = "Body.ttf", is_user = true },
+                }
+            end,
         }
 
         local win = ZhDictWindow:new{
             converter = conv,
             backend = backend,
             history = hist,
+            favorites = fav,
+            fonts = fake_fonts,
             get_options = function() return opts end,
             toggle_option = function(k) opts[k] = not opts[k] end,
             set_option = function(k, v) opts[k] = v end,
             l10n = l10n_fn,
         }
 
-        assert.are.equal("history", win.view_mode)
+        assert.are.equal("home", win.view_mode)
+        assert.is_false(win.search_bar_shown, "minimalist home must hide duplicate top search bar")
+        assert.is_true(win.inline_input ~= nil, "minimalist home must embed inline InputText")
+        assert.are.equal("英文詞典（英文→英文）", win:displayDictionaryName("eng-eng"))
+        assert.are.equal("WordNet", win:displayDictionaryName("WordNet"))
+        assert.is_true(win.emblem_widget ~= nil, "minimalist home must render SVG emblem widget")
+        assert.are.equal(3, #win.last_home_footer_labels, "home footer should expose history, favorites, and guide")
+        assert.are.equal("最近查過", win.last_home_footer_labels[1])
+        assert.are.equal("我的收藏", win.last_home_footer_labels[2])
+        assert.are.equal("說明", win.last_home_footer_labels[3])
+        assert.is_true(win.last_footer_docked, "home footer must be docked to the screen bottom")
+        assert.are.equal(1448, win.last_footer_dock_height)
+        assert.is_true(win.last_footer_separator_docked, "footer separator must dock with the footer")
+        win:openOverflowMenu()
+        local overflow_menu = shown_widgets[#shown_widgets]
+        assert.are.equal(3, #overflow_menu.buttons)
+        assert.are.equal("manage_dictionaries", overflow_menu.buttons[1][1].id)
+        assert.are.equal("settings", overflow_menu.buttons[2][1].id)
+        assert.are.equal("exit", overflow_menu.buttons[3][1].id)
+        assert.is_false(win.modal == true, "ZhDictWindow must not be modal so InputDialog/VirtualKeyboard stack above it")
+        local shown_keyboard_before_tap = keyboard_shown_count
+        assert.is_true(win:onSwitchFocus(win.inline_input))
+        assert.is_true(keyboard_shown_count > shown_keyboard_before_tap,
+            "tapping the search field must show the keyboard")
+
+        win.current_query = "旧查詢"
+        win.results = { { word = "旧查詢" } }
+        win.view_mode = "home"
+        win:selectDictionary("萌典", false)
+        assert.is_nil(win.current_query, "home dictionary switch must clear prior query")
+        assert.are.equal(0, #win.results)
+        assert.are.equal("home", win.view_mode)
+
+        -- Inline search submits lookup directly without popping up InputDialog
+        local shown_before_inline = #shown_widgets
+        win.inline_input:setText("图书馆")
+        assert.is_true(win:submitInlineSearch())
+        assert.are.equal(shown_before_inline, #shown_widgets, "inline search must not open InputDialog")
+        assert.are.equal("result", win.view_mode)
+        assert.are.equal(2, #win.results)
+
+        -- Quick dictionary switcher changes active_dict cleanly without forcing InputDialog popup
+        win:openDictQuickSwitch()
+        local quick_dlg = shown_widgets[#shown_widgets]
+        quick_dlg.buttons[2][1].callback()
+        assert.are.equal("萌典", opts.active_dict)
+        assert.are.equal("result", win.view_mode, "result-page dictionary switch should re-lookup")
+        assert.are.equal("英文詞典（英文→中文）",
+            win:displayDictionaryName("eng-zho"))
+
+        -- Select a specific dictionary: should persist active_dict and auto-open empty InputDialog titled with dict name.
+        win:selectDictionary("萌典")
+        assert.are.equal("萌典", opts.active_dict)
+        assert.are.equal("result", win.view_mode, "with a current query, switch should re-lookup instead of opening input")
+
         assert.is_true(win:performLookup("图书馆", true))
+        local last_lookup_cmd = calls[#calls]
+        assert(last_lookup_cmd:find("-u '萌典'", 1, true), "lookup must filter to active dictionary")
         assert.are.equal("result", win.view_mode)
         assert.are.equal(2, #win.results)
         assert.are.equal(1, win.result_index)
         assert.are.equal("图书馆", hist:list()[1])
         assert.is_true(win.scroll_widget ~= nil)
 
+        -- Reset back to All dictionaries
+        win:selectDictionary(nil, false)
+        assert.is_nil(opts.active_dict)
+
+        -- Stale active_dict should clear itself and fall back cleanly
+        opts.active_dict = "已移除的字典"
+        assert.is_true(win:performLookup("图书馆", true))
+        assert.is_nil(opts.active_dict, "stale active_dict should be cleared")
+
         win:onNextResult()
         assert.are.equal(2, win.result_index)
         assert.is_true(scroll_free_count >= 1, "rebuildUI must free previous scroll widget")
+        assert.are.equal(5, #win.last_footer_buttons[1], "multi-hit footer should end with Home")
+        assert.are.equal("上一筆", win.last_footer_buttons[1][1].text)
+        assert.are.equal("2 / 2 ▾", win.last_footer_buttons[1][2].text)
+        assert.are.equal("home", win.last_footer_buttons[1][5].icon)
+
+        -- Settings panel should start with its appearance group, without unrelated navigation shortcuts
+        win:openSettingsMenu()
+        local settings_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal("設定", settings_dlg.title)
+        assert.are.equal("[ 外觀與語言 ]", settings_dlg.buttons[1][1].text)
+        assert.are.equal(4, #settings_dlg.buttons[2], "font size row should have 4 direct-pick buttons")
+        assert.are.equal(3, #settings_dlg.buttons[3], "font stepper row should have -2, value, +2 buttons")
+        assert.are.equal("- 2", settings_dlg.buttons[3][1].text)
+        assert.are.equal("釋義字級：28", settings_dlg.buttons[3][2].text)
+        assert.are.equal("+ 2", settings_dlg.buttons[3][3].text)
+        assert.are.equal(2, #settings_dlg.buttons[4], "font select row should have UI font and Body font buttons")
+        assert.are.equal(1, #settings_dlg.buttons[5], "language row should only contain UI language")
+        assert.are.equal("中文查詢輔助：兩種寫法都找", settings_dlg.buttons[6][1].text)
+        assert.are.equal(2, #settings_dlg.buttons[8], "dict/help row should have Manage and Guide")
+        settings_dlg.buttons[6][1].callback()
+        local lookup_settings_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal("以下選項只適用於中文；其他語言不受影響", lookup_settings_dlg.buttons[1][1].text)
+        assert.are.equal("例：輸入「图书馆」，也可找到「圖書館」", lookup_settings_dlg.buttons[2][1].text)
+        assert.are.equal(3, #lookup_settings_dlg.buttons[3], "direction row should have 3 direct-pick buttons")
+        assert.are.equal(2, #lookup_settings_dlg.buttons[4], "zh toggle row should have Variants and Erhua")
+        assert.are.equal("釋義顯示：只改畫面文字，不影響查詢結果", lookup_settings_dlg.buttons[5][1].text)
+        assert.are.equal(3, #lookup_settings_dlg.buttons[6], "script row should have Raw, Trad, Simp")
+
+        -- Verify preset body sizes (24/28/32/38) while UI sizes remain (18/20/23/26)
+        local expected_presets = {
+            { "small", 24, 18 },
+            { "medium", 28, 20 },
+            { "large", 32, 23 },
+            { "xlarge", 38, 26 },
+        }
+        for i = 1, #expected_presets do
+            local key, exp_def, exp_ui = expected_presets[i][1], expected_presets[i][2], expected_presets[i][3]
+            opts.font_size = key
+            opts.body_font_size = nil
+            local sz = win:getFontSizes()
+            assert.are.equal(exp_def, sz.def_px, key .. " def_px mismatch")
+            assert.are.equal(exp_ui, sz.ui_px, key .. " ui_px mismatch")
+        end
+        opts.font_size = "medium"
+        opts.body_font_size = nil
+
+        -- Fine-tuning stepper adjusts def_px by ±2 without changing ui_px, middle resets, preset clears
+        settings_dlg.buttons[3][3].callback()
+        assert.are.equal(30, opts.body_font_size)
+        assert.are.equal(30, win:getFontSizes().def_px)
+        assert.are.equal(20, win:getFontSizes().ui_px)
+
+        local step_dlg = shown_widgets[#shown_widgets]
+        step_dlg.buttons[3][1].callback()
+        assert.are.equal(28, opts.body_font_size)
+        step_dlg = shown_widgets[#shown_widgets]
+        step_dlg.buttons[3][3].callback()
+        assert.are.equal(30, opts.body_font_size)
+        step_dlg = shown_widgets[#shown_widgets]
+        step_dlg.buttons[3][2].callback()
+        assert.is_nil(opts.body_font_size, "middle stepper button should reset custom body_font_size")
+        assert.are.equal(28, win:getFontSizes().def_px)
+
+        step_dlg = shown_widgets[#shown_widgets]
+        step_dlg.buttons[3][3].callback()
+        assert.are.equal(30, opts.body_font_size)
+        step_dlg = shown_widgets[#shown_widgets]
+        step_dlg.buttons[2][3].callback()
+        assert.are.equal("large", opts.font_size)
+        assert.is_nil(opts.body_font_size, "selecting a preset should clear custom body_font_size")
+        opts.font_size = "medium"
+        opts.body_font_size = nil
+
+        -- Separate UI and body font selection should wire independently
+        opts.ui_font = "/fake/fonts/UI.ttf"
+        opts.body_font = "/fake/fonts/Body.ttf"
+        win:rebuildUI()
+        assert.are.equal("/fake/fonts/UI.ttf", win.last_footer_buttons[1][1].font_face)
+        assert.are.equal("/fake/fonts", win.scroll_widget.html_resource_directory)
+        assert(win.scroll_widget.css:find('url("Body.ttf")', 1, true))
+
+        -- Multi-hit jump menu includes direct "Try another dict" action
+        win:openResultJumpMenu()
+        local jump_dlg = shown_widgets[#shown_widgets]
+        local jump_last_row = jump_dlg.buttons[#jump_dlg.buttons]
+        assert.are.equal("換別本字典", jump_last_row[1].text)
+        assert.are.equal("關閉", jump_last_row[2].text)
+
+        -- Live font preview attaches font_face in font picker
+        win:openFontPicker("ui_font", 1)
+        local picker_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal("/fake/fonts/UI.ttf", picker_dlg.buttons[2][1].font_face)
+
+        -- Settings panel exposes 1-tap Reset default fonts when any custom font is active
+        win:openSettingsMenu()
+        local reset_settings_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal("恢復預設字體", reset_settings_dlg.buttons[5][1].text)
+        opts.ui_font = nil
+        opts.body_font = nil
+
+        -- Cross-reference link navigation pushes stack and goBackWord restores previous entry
+        assert.is_true(win.search_bar_shown, "result view must show search bar")
+        assert.is_true(win.last_search_bar_width > win.last_top_row_width * 0.70, "search bar must take >70% width on result view")
+        assert.is_true(hasValue(win.last_top_action_icons, "star.white"), "unsaved result must show star.white icon")
+
+        assert.is_true(win:onHtmlLinkTapped({ uri = "zhdict:%E4%B8%8D%E5%AD%98%E5%9C%A8%E8%A9%9E" }))
+        assert.are.equal("不存在詞", win.current_query)
+        assert.are.equal(1, #win.nav_stack)
+        assert.is_true(hasValue(win.last_top_action_icons, "chevron.left"), "non-empty nav_stack must show chevron.left icon")
+        assert.is_true(win:goBackWord())
+        assert.are.equal("图书馆", win.current_query)
+        assert.are.equal(0, #win.nav_stack)
+
+        -- Favorites toggle & persistence
+        assert.is_true(fav:toggle("图书馆"))
+        assert.is_true(fav:contains("图书馆"))
+        win:rebuildUI()
+        assert.is_true(hasValue(win.last_top_action_icons, "star.full"), "saved result must show star.full icon")
+        win.view_mode = "favorites"
+        win:rebuildUI()
+        assert.are.equal("清空收藏", win.last_footer_buttons[1][3].text)
+        win.view_mode = "result"
+        win:rebuildUI()
+
+        -- Changing font_size scales UI button font size too
+        opts.font_size = "small"
+        win:rebuildUI()
+        local small_btn_fs = win.last_footer_buttons[1][1].font_size
+        opts.font_size = "xlarge"
+        win:rebuildUI()
+        local xlarge_btn_fs = win.last_footer_buttons[1][1].font_size
+        assert.is_true(xlarge_btn_fs > small_btn_fs, "footer font_size must scale up with font_size")
+        opts.font_size = "medium"
 
         win:onPrevResult()
         assert.are.equal(1, win.result_index)
 
-        -- Exact miss followed by fuzzy fallback
+        -- Switching dictionary after a lookup should immediately re-run the current word.
+        win:selectDictionary("萌典", true)
+        assert.are.equal("图书馆", win.current_query)
+        assert.are.equal("result", win.view_mode)
+        assert.are.equal(2, #win.results, "dictionary switch should reuse the correct cached lookup result")
+
+        -- Editing current query should offer a Clear button
+        win:openSearchInput("图书馆")
+        local edit_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal(3, #edit_dlg.buttons[1], "InputDialog should include Clear button when prefilled")
+        assert.are.equal("清空", edit_dlg.buttons[1][2].text)
+
+        -- Exact miss followed by fuzzy fallback (1 hit uses simplified 4-button footer with Settings)
         assert.is_true(win:performLookup("不存在詞", true))
         assert.are.equal(0, #win.results)
         assert.is_true(win.last_exact)
 
-        assert.is_true(win:performLookup("不存在詞", false))
+        win.inline_input:setText("不存在詞")
+        assert.is_true(win:submitInlineSearch(), "re-submitting an exact miss should run fuzzy search")
         assert.is_false(win.last_exact)
         assert.are.equal(1, #win.results)
         assert.are.equal("圖書", win.results[1].word)
+        assert.are.equal(4, #win.last_footer_buttons[1], "single-hit footer should end with Home")
+        assert.are.equal("換別本字典", win.last_footer_buttons[1][1].text)
+        assert.are.equal("最近查過", win.last_footer_buttons[1][2].text)
+        assert.are.equal("我的收藏", win.last_footer_buttons[1][3].text)
+        assert.are.equal("home", win.last_footer_buttons[1][4].icon)
 
         local frees_before_close = scroll_free_count
         win:onCloseWidget()
         assert.is_true(scroll_free_count > frees_before_close, "onCloseWidget must free scroll widget")
+    end)
+
+    it("smart-skips dictionary picker when only one dictionary is installed", function()
+        fake_store.zhdict_history = nil
+        emblem_free_count = 0
+        local single_opts = {
+            direction = "both",
+            variants = true,
+            erhua = true,
+            active_dict = nil,
+            disabled_dicts = {},
+            font_size = "medium",
+            auto_input = false,
+        }
+        local single_backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            data_dirs = { "/fake/dict" },
+            json_decode = fakeJsonDecode,
+            runner = function()
+                return "Dictionary's name    Word count\n萌典    162000\n"
+            end,
+        }
+        local win = ZhDictWindow:new{
+            plugin_dir = root_dir,
+            converter = Converter:new(root_dir .. "/zhdict_tables.tsv"),
+            backend = single_backend,
+            history = History:new(20, "zhdict_history"),
+            favorites = History:new(20, "zhdict_favorites"),
+            get_options = function() return single_opts end,
+            toggle_option = function(k) single_opts[k] = not single_opts[k] end,
+            set_option = function(k, v) single_opts[k] = v end,
+            l10n = l10n_fn,
+        }
+        assert.are.equal("萌典", single_opts.active_dict)
+        assert.are.equal("home", win.view_mode)
+        assert.is_false(win.search_bar_shown, "minimalist home should hide duplicate top search bar")
+        assert.is_true(win.emblem_widget ~= nil, "minimalist home should render SVG emblem widget")
+        assert.are.equal(3, #win.welcome_quick_words, "empty single-dict home should render welcome quick-try words")
+
+        single_opts.active_dict = nil
+        single_opts.disabled_dicts = { ["萌典"] = true }
+        local disabled_single_win = ZhDictWindow:new{
+            plugin_dir = root_dir,
+            converter = Converter:new(root_dir .. "/zhdict_tables.tsv"),
+            backend = single_backend,
+            history = History:new(20, "zhdict_history"),
+            favorites = History:new(20, "zhdict_favorites"),
+            get_options = function() return single_opts end,
+            set_option = function(k, v) single_opts[k] = v end,
+            l10n = l10n_fn,
+        }
+        assert.is_nil(single_opts.active_dict, "disabled sole dictionary must not auto-select")
+        assert.are.equal(0, #disabled_single_win:resolveEnabledDicts())
+
+        local closed_before = keyboard_closed_count
+        win:onCloseWidget()
+        assert.is_true(emblem_free_count >= 1, "onCloseWidget must free emblem widget")
+        assert.is_true(keyboard_closed_count > closed_before, "onCloseWidget must close inline keyboard")
+        assert.is_nil(win.emblem_widget)
+    end)
+
+    it("filters font picker to user fonts by default and toggles to all fonts", function()
+        local filter_opts = {
+            direction = "both",
+            variants = true,
+            erhua = true,
+            active_dict = nil,
+            disabled_dicts = {},
+            font_size = "medium",
+            auto_input = false,
+        }
+        local mixed_fonts = {
+            fileExists = function() return true end,
+            splitPath = Fonts.splitPath,
+            displayName = Fonts.displayName,
+            buildBodyCss = Fonts.buildBodyCss,
+            listFonts = function()
+                return {
+                    { name = "UserKai", path = "/mnt/us/fonts/UserKai.ttf", dir = "/mnt/us/fonts", file = "UserKai.ttf", is_user = true },
+                    { name = "SysSans", path = "/app/fonts/SysSans.ttf", dir = "/app/fonts", file = "SysSans.ttf", is_user = false },
+                }
+            end,
+        }
+        local win = ZhDictWindow:new{
+            converter = Converter:new(root_dir .. "/zhdict_tables.tsv"),
+            backend = SdcvBackend:new{ sdcv_bin = "sdcv", data_dirs = { "/fake/dict" }, runner = function() return "" end },
+            history = History:new(20, "zhdict_history"),
+            favorites = History:new(20, "zhdict_favorites"),
+            fonts = mixed_fonts,
+            get_options = function() return filter_opts end,
+            toggle_option = function(k) filter_opts[k] = not filter_opts[k] end,
+            set_option = function(k, v) filter_opts[k] = v end,
+            l10n = l10n_fn,
+        }
+
+        win:openFontPicker("ui_font", 1)
+        local dlg_user = shown_widgets[#shown_widgets]
+        -- Rows: System default, UserKai, toggle("顯示全部字體"), nav("關閉")
+        assert.are.equal(4, #dlg_user.buttons)
+        assert.are.equal("顯示全部字體", dlg_user.buttons[3][1].text)
+
+        win:openFontPicker("ui_font", 1, false)
+        local dlg_all = shown_widgets[#shown_widgets]
+        -- Rows: System default, UserKai, SysSans, toggle("只看自裝字體"), nav("關閉")
+        assert.are.equal(5, #dlg_all.buttons)
+        assert.are.equal("只看自裝字體", dlg_all.buttons[4][1].text)
+    end)
+
+    it("shows built-in protection, Moedict copy/remove, delete confirmation, and 5-language guide", function()
+        shown_widgets = {}
+        local copied = false
+        local deleted_entry = nil
+        local builtin_entry = {
+            name = "萌典國語辭典",
+            dir = "/fake/plugin/dicts/moedict",
+            root_dir = "/fake/plugin/dicts",
+            files = { "/fake/plugin/dicts/moedict/moedict.ifo" },
+            size_bytes = 22 * 1024 * 1024,
+            is_builtin = true,
+            deletable = false,
+            source = "builtin",
+        }
+        local ext_entry = {
+            name = "CC-CEDICT",
+            dir = "/fake/data/dict/cedict",
+            root_dir = "/fake/data/dict",
+            subdir = "/fake/data/dict/cedict",
+            files = { "/fake/data/dict/cedict/cedict.ifo" },
+            size_bytes = 5 * 1024 * 1024,
+            is_builtin = false,
+            deletable = true,
+            source = "koreader",
+        }
+        local fake_catalog = {
+            { name = "Afrikaans-English", lang_in = "afr", lang_out = "eng", entries = 5000, url = "http://example/afr.tar.gz" },
+            { name = "German-French", lang_in = "deu", lang_out = "fra", entries = 9000, url = "http://example/df.tar.gz" },
+            { name = "WordNet", lang_in = "eng", lang_out = "eng", entries = 147000, license = "WordNet", url = "http://example/wn.tar.gz" },
+            { name = "CC-CEDICT", lang_in = "zho", lang_out = "eng", entries = 120000, license = "CC-BY-SA", url = "http://example/cedict.tar.gz" },
+            { name = "JMdict", lang_in = "jpn", lang_out = "eng", entries = 200000, license = "CC-BY-SA", url = "http://example/jmdict.tar.gz" },
+            { name = "Eng-Zho Wikt", lang_in = "eng", lang_out = "zho", entries = 45000, license = "CC-BY-SA", url = "http://example/ez.tar.gz" },
+        }
+        local downloaded_raw = nil
+        local fake_reader_dict = {
+            downloadDictionaryPrep = function(_, raw_entry)
+                downloaded_raw = raw_entry
+            end,
+        }
+        local fake_mgr = {
+            formatSize = DictMgr.formatSize,
+            formatEntryCount = DictMgr.formatEntryCount,
+            loadCuratedCatalog = DictMgr.loadCuratedCatalog,
+            downloadCatalogDict = DictMgr.downloadCatalogDict,
+            scan = function()
+                return { builtin_entry, ext_entry }
+            end,
+            hasBundledMoedict = function() return true end,
+            hasCopiedMoedict = function() return copied end,
+            getBundledMoedictSize = function() return 22 * 1024 * 1024 end,
+            copyBundledMoedict = function()
+                copied = true
+                return true, 3, 22 * 1024 * 1024
+            end,
+            removeCopiedMoedict = function()
+                copied = false
+                return true, 3
+            end,
+            deleteDictionary = function(_, entry)
+                if entry.is_builtin then
+                    return false, "builtin_protected"
+                end
+                deleted_entry = entry
+                return true, 1
+            end,
+        }
+        local mgr_opts = {
+            direction = "both",
+            variants = true,
+            erhua = true,
+            active_dict = nil,
+            disabled_dicts = {},
+            font_size = "medium",
+            auto_input = false,
+        }
+        local mgr_backend = SdcvBackend:new{
+            sdcv_bin = "sdcv",
+            data_dirs = { "/fake/dict" },
+            runner = function()
+                return "Dictionary's name    Word count\n萌典國語辭典    161194\nCC-CEDICT    120000\n"
+            end,
+        }
+        local win = ZhDictWindow:new{
+            converter = Converter:new(root_dir .. "/zhdict_tables.tsv"),
+            backend = mgr_backend,
+            history = History:new(20, "zhdict_history"),
+            favorites = History:new(20, "zhdict_favorites"),
+            dict_mgr = fake_mgr,
+            reader_dictionary = fake_reader_dict,
+            curated_catalog_override = fake_catalog,
+            get_options = function() return mgr_opts end,
+            toggle_option = function(k) mgr_opts[k] = not mgr_opts[k] end,
+            set_option = function(k, v) mgr_opts[k] = v end,
+            l10n = l10n_fn,
+        }
+        mgr_opts.catalog_aliases = mgr_opts.catalog_aliases or {}
+
+        win:openDictionaryPicker()
+        local dlg = shown_widgets[#shown_widgets]
+        -- Simple list first; details and advanced actions are one level deeper.
+        assert(dlg.buttons[2][1].text:find("內建", 1, true), "built-in dict must display built-in badge")
+        assert(dlg.buttons[3][1].text:find("KOReader", 1, true), "external dict must display KOReader badge")
+        assert.are.equal("── 新增字典 ──", dlg.buttons[4][1].text)
+        assert.are.equal("下載字典", dlg.buttons[5][1].text)
+
+        win:rememberCatalogAlias({ name = "CC-CEDICT", url = "https://example/dict/cedict.zip" })
+        assert.are.equal("CC-CEDICT", mgr_opts.catalog_aliases.cedict)
+        assert.are.equal("更多", dlg.buttons[7][1].text)
+
+        -- Advanced More menu contains rescan, enable-all, and delete.
+        deleted_entry = nil
+        dlg.buttons[7][1].callback()
+        local more_menu = shown_widgets[#shown_widgets]
+        assert.are.equal("重新掃描字典", more_menu.buttons[1][1].text)
+        assert.are.equal("全部啟用", more_menu.buttons[2][1].text)
+        assert.are.equal("刪除外部字典（會移除檔案）", more_menu.buttons[3][1].text)
+        more_menu.buttons[3][1].callback()
+        local del_menu = shown_widgets[#shown_widgets]
+        assert(del_menu.buttons[2][1].text:find("CC-CEDICT", 1, true))
+        del_menu.buttons[2][1].callback()
+        local menu_confirm = shown_widgets[#shown_widgets]
+        assert.are.equal("confirmbox", menu_confirm._kind)
+        menu_confirm.ok_callback()
+        assert.are.equal(ext_entry, deleted_entry)
+
+        -- Built-in detail page contains copy action.
+        dlg.buttons[2][1].callback()
+        local builtin_detail = shown_widgets[#shown_widgets]
+        assert.are.equal("加入 KOReader", builtin_detail.buttons[3][1].text)
+        builtin_detail.buttons[3][1].callback()
+        local confirm_copy = shown_widgets[#shown_widgets]
+        assert.are.equal("confirmbox", confirm_copy._kind)
+        confirm_copy.ok_callback()
+        assert.is_true(copied)
+        local after_copy_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal("下載字典", after_copy_dlg.buttons[5][1].text)
+        assert.are.equal("說明", after_copy_dlg.buttons[6][1].text)
+        assert.are.equal("更多", after_copy_dlg.buttons[7][1].text)
+
+        -- Curated dictionary downloader filters unrelated languages and invokes KOReader downloader
+        after_copy_dlg.buttons[5][1].callback()
+        local curated_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal(4, #curated_dlg.buttons[1], "curated dialog should have 4 filter tabs")
+        -- Should keep 4 entries (CC-CEDICT, Eng-Zho Wikt, WordNet, JMdict), dropping Afrikaans & German-French
+        assert.are.equal(6, #curated_dlg.buttons, "filter row + 4 curated dicts + close row")
+        assert(curated_dlg.buttons[2][1].text:find("★ [中→英]", 1, true), "recommended dict should show star marker")
+        assert(curated_dlg.buttons[2][1].text:find("CC-CEDICT", 1, true))
+
+        -- Switch to JA/KO filter tab
+        curated_dlg.buttons[1][4].callback()
+        local ja_dlg = shown_widgets[#shown_widgets]
+        assert.are.equal(3, #ja_dlg.buttons, "filter row + 1 JA/KO dict + close row")
+        assert(ja_dlg.buttons[2][1].text:find("JMdict", 1, true))
+
+        -- Tap JMdict -> ConfirmBox -> shows Downloading notice before triggering downloadDictionaryPrep
+        ja_dlg.buttons[2][1].callback()
+        local dl_confirm = shown_widgets[#shown_widgets]
+        assert.are.equal("confirmbox", dl_confirm._kind)
+        assert(dl_confirm.text:find("JMdict", 1, true))
+        next_tick_callbacks = {}
+        dl_confirm.ok_callback()
+        for i = 1, #next_tick_callbacks do
+            next_tick_callbacks[i]()
+        end
+        next_tick_callbacks = {}
+        assert.is_true(downloaded_raw ~= nil and downloaded_raw.name == "JMdict")
+
+        -- Help guide opens TextViewer across all 5 languages
+        local langs = { "zh_TW", "zh_CN", "en", "ja", "ko" }
+        for i = 1, #langs do
+            fake_store.zhdict_ui_lang = langs[i]
+            win:openDictGuide()
+            local viewer = shown_widgets[#shown_widgets]
+            assert.are.equal("textviewer", viewer._kind)
+            assert(type(viewer.text) == "string" and #viewer.text > 100, "guide text must be non-empty for " .. langs[i])
+            assert.are.equal(1, #viewer.buttons_table)
+            assert.is_true(type(viewer.buttons_table[1][1].callback) == "function")
+            assert.are.equal(l10n_fn("Close"), viewer.buttons_table[1][1].text)
+        end
+        win:openDictGuide(true)
+        local return_viewer = shown_widgets[#shown_widgets]
+        assert.are.equal(l10n_fn("Back"), return_viewer.buttons_table[1][1].text)
+        return_viewer.buttons_table[1][1].callback()
+        assert.are.equal(l10n_fn("Dictionaries"), shown_widgets[#shown_widgets].title)
+        fake_store.zhdict_ui_lang = nil
+    end)
+end)
+
+describe("zhdict dictionary manager", function()
+    it("scans built-in vs external dicts, protects built-in, copies/removes Moedict, and deletes external dicts safely", function()
+        local tmp_parent = os.execute("test -d /private/tmp 2>/dev/null") == 0 and "/private/tmp" or "/tmp"
+        local tmp = tmp_parent .. "/zhdict_dictmgr_test_" .. tostring(os.time())
+        os.execute("rm -rf " .. tmp)
+
+        local function writeFile(path, content)
+            local fh = assert(io.open(path, "wb"))
+            fh:write(content)
+            fh:close()
+        end
+
+        local function fileExists(path)
+            local fh = io.open(path, "rb")
+            if fh then fh:close() return true end
+            return false
+        end
+
+        local function shQuote(s)
+            return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+        end
+
+        local fake_lfs = {
+            currentdir = function() return tmp end,
+            attributes = function(path, field)
+                local qp = shQuote(path)
+                if field == "mode" then
+                    if os.execute("test -d " .. qp .. " 2>/dev/null") == 0 then
+                        return "directory"
+                    elseif os.execute("test -f " .. qp .. " 2>/dev/null") == 0 then
+                        return "file"
+                    end
+                    return nil
+                elseif field == "size" then
+                    local fh = io.popen("wc -c < " .. qp .. " 2>/dev/null", "r")
+                    if not fh then return nil end
+                    local line = fh:read("*l")
+                    fh:close()
+                    return line and tonumber(line:match("%d+")) or nil
+                end
+                return nil
+            end,
+            symlinkattributes = function(path, field)
+                local qp = shQuote(path)
+                if field == "mode" and os.execute("test -L " .. qp .. " 2>/dev/null") == 0 then
+                    return "link"
+                end
+                if os.execute("test -d " .. qp .. " 2>/dev/null") == 0 then
+                    return "directory"
+                elseif os.execute("test -f " .. qp .. " 2>/dev/null") == 0 then
+                    return "file"
+                end
+                return nil
+            end,
+            dir = function(path)
+                local fh = io.popen("ls -A " .. shQuote(path) .. " 2>/dev/null", "r")
+                local items = {}
+                if fh then
+                    for line in fh:lines() do
+                        items[#items + 1] = line
+                    end
+                    fh:close()
+                end
+                local i = 0
+                return function()
+                    i = i + 1
+                    return items[i]
+                end
+            end,
+            mkdir = function(path)
+                return os.execute("mkdir " .. shQuote(path)) == 0
+            end,
+            rmdir = function(path)
+                return os.execute("rmdir " .. shQuote(path)) == 0
+            end,
+        }
+
+        local ok, err = pcall(function()
+            local plugin_dir = tmp .. "/plugin"
+            local builtin_moe = plugin_dir .. "/dicts/moedict"
+            local data_dict = tmp .. "/koreader/data/dict"
+            local ext_sub = data_dict .. "/my_cedict"
+            os.execute("mkdir -p " .. shQuote(builtin_moe) .. " " .. shQuote(ext_sub))
+
+            writeFile(builtin_moe .. "/moedict.ifo", "StarDict's dict ifo file\nbookname=萌典國語辭典\n")
+            writeFile(builtin_moe .. "/moedict.idx", "1234567890")
+            writeFile(builtin_moe .. "/moedict.dict.dz", "abcdefghij")
+
+            writeFile(ext_sub .. "/cedict.ifo", "StarDict's dict ifo file\nbookname=CC-CEDICT\n")
+            writeFile(ext_sub .. "/cedict.idx", "12345")
+            writeFile(ext_sub .. "/cedict.dict.dz", "abcde")
+
+            writeFile(data_dict .. "/root_dict.ifo", "StarDict's dict ifo file\nbookname=RootDict\n")
+            writeFile(data_dict .. "/root_dict.idx", "123")
+            writeFile(data_dict .. "/keep_me.txt", "untouched")
+
+            local mgr = DictMgr:new{
+                plugin_dir = plugin_dir,
+                koreader_dict_dir = data_dict,
+                external_dirs = { data_dict },
+                lfs = fake_lfs,
+            }
+
+            assert.is_true(mgr:hasBundledMoedict())
+            assert.is_false(mgr:hasCopiedMoedict())
+
+            local list = mgr:scan()
+            assert.are.equal(3, #list)
+            assert.are.equal("萌典國語辭典", list[1].name)
+            assert.is_true(list[1].is_builtin)
+            assert.is_false(list[1].deletable)
+
+            local cedict_entry, root_entry
+            for i = 1, #list do
+                if list[i].name == "CC-CEDICT" then cedict_entry = list[i] end
+                if list[i].name == "RootDict" then root_entry = list[i] end
+            end
+            assert.is_true(cedict_entry ~= nil and cedict_entry.deletable)
+            assert.are.equal(3, #cedict_entry.files)
+            assert.is_true(root_entry ~= nil and root_entry.deletable)
+
+            -- Built-in protection refuses deletion even if caller tampers with flags
+            local ok_del_b, err_del_b = mgr:deleteDictionary(list[1])
+            assert.is_false(ok_del_b)
+            assert.are.equal("builtin_protected", err_del_b)
+            assert.is_true(fileExists(builtin_moe .. "/moedict.ifo"))
+
+            local tampered = {
+                name = "Tampered",
+                dir = builtin_moe,
+                root_dir = plugin_dir .. "/dicts",
+                ifo_path = builtin_moe .. "/moedict.ifo",
+                files = { builtin_moe .. "/moedict.ifo" },
+                is_builtin = false,
+                deletable = true,
+            }
+            local ok_tamper, err_tamper = mgr:deleteDictionary(tampered)
+            assert.is_false(ok_tamper)
+            assert.are.equal("builtin_protected", err_tamper)
+            assert.is_true(fileExists(builtin_moe .. "/moedict.ifo"))
+
+            -- Copy built-in Moedict -> KOReader copy, then remove only copy
+            local ok_cp, cp_count = mgr:copyBundledMoedict()
+            assert.is_true(ok_cp)
+            assert.are.equal(3, cp_count)
+            assert.is_true(mgr:hasCopiedMoedict())
+            assert.is_true(fileExists(data_dict .. "/zhdict_moedict/moedict.dict.dz"))
+
+            local ok_rm_cp = mgr:removeCopiedMoedict()
+            assert.is_true(ok_rm_cp)
+            assert.is_false(mgr:hasCopiedMoedict())
+            assert.is_true(fileExists(builtin_moe .. "/moedict.ifo"), "built-in Moedict must remain intact")
+
+            -- A symlinked dictionary directory must never be traversed or deleted.
+            local outside_dir = tmp .. "/outside"
+            os.execute("mkdir -p " .. shQuote(outside_dir))
+            writeFile(outside_dir .. "/outside.ifo", "StarDict's dict ifo file\nbookname=Outside\n")
+            os.execute("ln -s " .. shQuote(outside_dir) .. " " .. shQuote(data_dict .. "/linked"))
+            assert.is_true(fileExists(data_dict .. "/linked/outside.ifo"))
+            local symlink_mgr = DictMgr:new{
+                plugin_dir = plugin_dir,
+                koreader_dict_dir = data_dict,
+                external_dirs = { data_dict },
+                lfs = fake_lfs,
+            }
+            local safe_scan = symlink_mgr:scan()
+            for i = 1, #safe_scan do
+                assert.is_false(safe_scan[i].name == "Outside", "symlinked dictionaries must be ignored")
+            end
+            local ok_link_delete = symlink_mgr:deleteDictionary({
+                name = "Outside",
+                dir = data_dict .. "/linked",
+                subdir = data_dict .. "/linked",
+                root_dir = data_dict,
+                ifo_path = data_dict .. "/linked/outside.ifo",
+                files = { data_dict .. "/linked/outside.ifo" },
+                stem = "outside",
+                deletable = true,
+            })
+            assert.is_false(ok_link_delete)
+            assert.is_true(fileExists(outside_dir .. "/outside.ifo"), "symlink target must remain intact")
+
+            -- Deleting external subdir dict removes its files and now-empty subdir
+            local ok_del_ext, rm_count = mgr:deleteDictionary(cedict_entry)
+            assert.is_true(ok_del_ext)
+            assert.are.equal(3, rm_count)
+            assert.is_false(fileExists(ext_sub .. "/cedict.ifo"))
+            assert.is_nil(fake_lfs.attributes(ext_sub, "mode"), "empty subdir should be removed")
+
+            -- Deleting root-level dict preserves sibling files and root folder
+            local ok_del_root = mgr:deleteDictionary(root_entry)
+            assert.is_true(ok_del_root)
+            assert.is_false(fileExists(data_dict .. "/root_dict.ifo"))
+            assert.is_true(fileExists(data_dict .. "/keep_me.txt"), "sibling file must remain untouched")
+            assert.are.equal("directory", fake_lfs.attributes(data_dict, "mode"), "root data/dict must not be removed")
+        end)
+
+        os.execute("rm -rf " .. shQuote(tmp))
+        if not ok then
+            error(err)
+        end
+    end)
+
+    it("discovers KOReader bundled libs/libkoreader-lfs across DictMgr, Fonts, and SdcvBackend", function()
+        local prev_kr_loaded = package.loaded["libs/libkoreader-lfs"]
+        local prev_kr_preload = package.preload["libs/libkoreader-lfs"]
+        local prev_lfs_loaded = package.loaded["lfs"]
+        local prev_lfs_preload = package.preload["lfs"]
+
+        local kr_calls = 0
+        local fake_kr_lfs = {
+            currentdir = function()
+                kr_calls = kr_calls + 1
+                return "/mnt/us/koreader"
+            end,
+            attributes = function(path, field)
+                kr_calls = kr_calls + 1
+                if field == "mode" then
+                    if path == "/kr/fonts" or path == "/kr/plugin/dicts" then
+                        return "directory"
+                    end
+                    return nil
+                end
+                return nil
+            end,
+            dir = function(path)
+                kr_calls = kr_calls + 1
+                local done = false
+                return function()
+                    if done then return nil end
+                    done = true
+                    return nil
+                end
+            end,
+        }
+
+        package.loaded["lfs"] = nil
+        package.preload["lfs"] = nil
+        package.loaded["libs/libkoreader-lfs"] = nil
+        package.preload["libs/libkoreader-lfs"] = function()
+            return fake_kr_lfs
+        end
+
+        local ok, err = pcall(function()
+            local mgr = DictMgr:new{
+                plugin_dir = "/kr/plugin",
+                koreader_dict_dir = "/kr/data/dict",
+                external_dirs = { "/kr/data/dict" },
+            }
+            assert.are.equal(fake_kr_lfs, mgr.lfs, "DictMgr must prefer libs/libkoreader-lfs")
+
+            kr_calls = 0
+            local dirs = SdcvBackend:new{ plugin_dir = "/kr/plugin" }:getDataDirs()
+            assert.is_true(kr_calls > 0, "SdcvBackend must use libs/libkoreader-lfs when lfs is absent")
+            assert.is_true(hasValue(dirs, "/kr/plugin/dicts"))
+
+            kr_calls = 0
+            Fonts.clearCache()
+            Fonts.listFonts{ user_dirs = { "/kr/fonts" }, font_list = {} }
+            assert.is_true(kr_calls > 0, "Fonts must use libs/libkoreader-lfs when lfs is absent")
+            Fonts.clearCache()
+        end)
+
+        package.loaded["libs/libkoreader-lfs"] = prev_kr_loaded
+        package.preload["libs/libkoreader-lfs"] = prev_kr_preload
+        package.loaded["lfs"] = prev_lfs_loaded
+        package.preload["lfs"] = prev_lfs_preload
+        if not ok then
+            error(err)
+        end
+    end)
+
+    it("filters and sorts curated KOReader dictionary catalog and wraps downloader safely", function()
+        local raw = {
+            { name = "Swahili-English", lang_in = "swa", lang_out = "eng", entries = 1000, url = "http://x/s" },
+            { name = "WordNet", lang_in = "eng", lang_out = "eng", entries = 147000, url = "http://x/w" },
+            { name = "JMdict", lang_in = "jpn", lang_out = "eng", entries = 200000, url = "http://x/j" },
+            { name = "JMnedict", lang_in = "jpn", lang_out = "eng", entries = 500000, url = "http://x/jn" },
+            { name = "Small-Zho-Eng", lang_in = "cmn", lang_out = "eng", entries = 5000, url = "http://x/cz" },
+            { name = "CC-CEDICT", lang_in = "zho", lang_out = "eng", entries = 120000, url = "http://x/c" },
+            { name = "Eng-Zho Wiktionary", lang_in = "eng", lang_out = "zho", entries = 40000, url = "http://x/ez" },
+            { name = "Zho-Zho", lang_in = "zho", lang_out = "zho", entries = 10000, url = "http://x/zz" },
+            { name = "NoURL", lang_in = "zho", lang_out = "eng", entries = 99999 },
+        }
+        local all = DictMgr.filterCuratedCatalog(raw, "all")
+        assert.are.equal(7, #all, "must drop Swahili and NoURL")
+        assert.are.equal("CC-CEDICT", all[1].name)
+        assert.is_true(all[1].recommended)
+        assert.are.equal("Eng-Zho Wiktionary", all[2].name)
+        assert.is_true(all[2].recommended)
+        assert.are.equal("Small-Zho-Eng", all[3].name)
+        assert.is_false(all[3].recommended)
+        assert.are.equal("Zho-Zho", all[4].name)
+        assert.is_false(all[4].recommended)
+        assert.are.equal("WordNet", all[5].name)
+        assert.is_true(all[5].recommended)
+        assert.are.equal("JMdict", all[6].name, "recommended JMdict must sort ahead of higher-count JMnedict")
+        assert.is_true(all[6].recommended)
+        assert.are.equal("JMnedict", all[7].name)
+        assert.is_false(all[7].recommended)
+
+        assert.are.equal(4, #DictMgr.filterCuratedCatalog(raw, "zh"))
+        assert.are.equal(1, #DictMgr.filterCuratedCatalog(raw, "en"))
+        assert.are.equal(2, #DictMgr.filterCuratedCatalog(raw, "ja_ko"))
+        assert.are.equal("120k", DictMgr.formatEntryCount(120000))
+        assert.are.equal("12.5k", DictMgr.formatEntryCount(12500))
+
+        local ok_missing, err_missing = DictMgr.downloadCatalogDict(nil, raw[2])
+        assert.is_false(ok_missing)
+        assert.are.equal("downloader_unavailable", err_missing)
+
+        local called_with = nil
+        local ok_dl = DictMgr.downloadCatalogDict({
+            downloadDictionaryPrep = function(_, entry) called_with = entry end,
+        }, raw[5])
+        assert.is_true(ok_dl)
+        assert.are.equal(raw[5], called_with)
     end)
 end)
 

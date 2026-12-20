@@ -183,6 +183,37 @@ describe("zhdict converter", function()
         assert.are.equal(0, #empty_words)
     end)
 
+    it("stems common English inflections without loading Chinese tables", function()
+        local conv = Converter:new(table_path)
+        assert.is_false(conv.loaded)
+
+        assert.is_true(hasValue(conv:buildQueryWords("apples"), "apple"))
+        assert.is_true(hasValue(conv:buildQueryWords("boxes"), "box"))
+        assert.is_true(hasValue(conv:buildQueryWords("studied"), "study"))
+        assert.is_true(hasValue(conv:buildQueryWords("running"), "run"))
+        assert.is_true(hasValue(conv:buildQueryWords("stopped"), "stop"))
+        assert.is_true(hasValue(conv:buildQueryWords("making"), "make"))
+        assert.is_true(hasValue(conv:buildQueryWords("went"), "go"))
+        assert.is_true(hasValue(conv:buildQueryWords("children"), "child"))
+
+        local hello_words = conv:buildQueryWords("hello")
+        assert.are.equal(1, #hello_words)
+        assert.are.equal("hello", hello_words[1])
+        assert.is_false(conv.loaded, "English stemming must never load zhdict_tables.tsv")
+    end)
+
+    it("converts full text and HTML text nodes while preserving tags and link URIs", function()
+        local conv = Converter:new(table_path)
+        assert.are.equal("頭髮與圖書館", conv:convertText("头发与图书馆", "trad"))
+        assert.are.equal("头发与图书馆", conv:convertText("頭髮與圖書館", "simp"))
+        assert.are.equal("原文", conv:convertText("原文", "raw"))
+
+        local html = '<p>收藏<a href="zhdict:%E5%9B%BE%E4%B9%A6">图书</a>的地方 &amp; 头发</p>'
+        local trad_html = conv:convertHtmlText(html, "trad")
+        assert(trad_html:find('href="zhdict:%E5%9B%BE%E4%B9%A6"', 1, true), "HTML attributes/URIs must be preserved")
+        assert(trad_html:find('>圖書</a>的地方 &amp; 頭髮</p>', 1, true), "HTML text nodes must be converted")
+    end)
+
     it("executes 1000 cached lookups in under 100 ms", function()
         local conv = Converter:new(table_path)
         conv:ensureLoaded()
