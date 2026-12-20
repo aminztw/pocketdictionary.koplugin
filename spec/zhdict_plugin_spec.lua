@@ -1740,9 +1740,13 @@ end)
 
 describe("zhdict dictionary manager", function()
     it("scans built-in vs external dicts, protects built-in, copies/removes Moedict, and deletes external dicts safely", function()
-        local tmp_parent = os.execute("test -d /private/tmp 2>/dev/null") == 0 and "/private/tmp" or "/tmp"
-        local tmp = tmp_parent .. "/zhdict_dictmgr_test_" .. tostring(os.time())
-        os.execute("rm -rf " .. tmp)
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local cwd_fh = assert(io.popen("pwd -P", "r"))
+        local cwd = assert(cwd_fh:read("*l"))
+        cwd_fh:close()
+        local tmp = cwd .. "/.zhdict_dictmgr_test_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "'")
 
         local function writeFile(path, content)
             local fh = assert(io.open(path, "wb"))
