@@ -940,15 +940,15 @@ describe("zhdict standalone plugin", function()
 
         fake_store.language = "ja"
         assert.are.equal("ポケット辞典", l10n("Pocket Dictionary"))
-        assert.are.equal("「foo」に「bar」が見つかりません", string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
+        assert.are.equal("「foo」に「bar」の検索結果はありません", string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
 
         fake_store.language = "ko"
         assert.are.equal("포켓 사전", l10n("Pocket Dictionary"))
-        assert.are.equal('"foo"에서 "bar"을(를) 찾을 수 없습니다', string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
+        assert.are.equal('"foo"에 "bar"의 검색 결과가 없습니다', string.format(l10n('No match in "%s" for "%s"'), "foo", "bar"))
 
         fake_store.language = "en"
         assert.are.equal("Pocket Dictionary", l10n("Pocket Dictionary"))
-        assert.are.equal('No match in "MoeDict" for "foo"', string.format(l10n('No match in "%s" for "%s"'), "MoeDict", "foo"))
+        assert.are.equal('No results found in "MoeDict" for "foo"', string.format(l10n('No match in "%s" for "%s"'), "MoeDict", "foo"))
         assert.are.equal('Re-lookup "foo"', string.format(l10n('Re-lookup "%s"'), "foo"))
 
         -- Explicit per-plugin UI language override takes priority over KOReader system language
@@ -1665,7 +1665,7 @@ describe("zhdict standalone plugin", function()
         assert.are.equal("重新掃描字典", more_menu.buttons[1][1].text)
         assert.are.equal("全部啟用", more_menu.buttons[2][1].text)
         assert.are.equal("資料與授權", more_menu.buttons[3][1].text)
-        assert.are.equal("刪除外部字典（會移除檔案）", more_menu.buttons[4][1].text)
+        assert.are.equal("刪除外部字典", more_menu.buttons[4][1].text)
         more_menu.buttons[4][1].callback()
         local del_menu = shown_widgets[#shown_widgets]
         assert(del_menu.buttons[2][1].text:find("CC-CEDICT", 1, true))
