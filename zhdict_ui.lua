@@ -3416,7 +3416,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 ui_font_cb
             ),
             VerticalSpan:new{ width = Screen:scaleBySize(8) },
-            makeSeparator(card_inner_w, 1, Blitbuffer.COLOR_LIGHT_GRAY),
+            makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1),
             VerticalSpan:new{ width = Screen:scaleBySize(8) },
             buildActionRow(
                 self:t("Body font"),
@@ -3578,7 +3578,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 variants_cb
             ),
             VerticalSpan:new{ width = Screen:scaleBySize(8) },
-            makeSeparator(card_inner_w, 1, Blitbuffer.COLOR_LIGHT_GRAY),
+            makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1),
             VerticalSpan:new{ width = Screen:scaleBySize(8) },
             buildActionRow(
                 self:t("Strip trailing erhua (兒/儿)"),
