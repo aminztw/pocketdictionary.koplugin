@@ -838,24 +838,28 @@ function ZhDictWindow:openDictQuickSwitch()
     local items = {
         { label = self:t("All dictionaries"), dict_name = nil },
     }
-    local ordered = {}
+    local scanned = self:getScannedDicts()
+    local decorated = {}
     for i = 1, #installed do
-        ordered[#ordered + 1] = installed[i]
+        local name = installed[i]
+        local label = self:catalogAliasFor(name, scanned) or self:displayDictionaryName(name)
+        decorated[#decorated + 1] = {
+            dict_name = name,
+            label = label,
+            label_lower = label:lower(),
+            priority = self:bundledDictionaryPriority(name, scanned),
+        }
     end
-    table.sort(ordered, function(a, b)
-        local pa = self:bundledDictionaryPriority(a)
-        local pb = self:bundledDictionaryPriority(b)
-        if pa ~= pb then
-            return pa < pb
+    table.sort(decorated, function(a, b)
+        if a.priority ~= b.priority then
+            return a.priority < b.priority
         end
-        local la = self:catalogAliasFor(a) or self:displayDictionaryName(a)
-        local lb = self:catalogAliasFor(b) or self:displayDictionaryName(b)
-        return la:lower() < lb:lower()
+        return a.label_lower < b.label_lower
     end)
-    for i = 1, #ordered do
+    for i = 1, #decorated do
         items[#items + 1] = {
-            label = self:catalogAliasFor(ordered[i]) or self:displayDictionaryName(ordered[i]),
-            dict_name = ordered[i],
+            label = decorated[i].label,
+            dict_name = decorated[i].dict_name,
         }
     end
 
@@ -870,6 +874,9 @@ function ZhDictWindow:openDictQuickSwitch()
                 font_size = btn_fs,
                 callback = function()
                     UIManager:close(dlg)
+                    if type(UIManager.forceRePaint) == "function" then
+                        UIManager:forceRePaint()
+                    end
                     self:selectDictionary(item.dict_name, false)
                 end,
             },
@@ -930,12 +937,25 @@ function ZhDictWindow:rememberCatalogAlias(raw_entry)
     self.set_option("catalog_aliases", aliases)
 end
 
+function ZhDictWindow:getScannedDicts(force_refresh)
+    if not self.dict_mgr or not self.dict_mgr.scan then
+        return {}
+    end
+    if force_refresh or not self._dictionary_scan_cache then
+        self._dictionary_scan_cache = self.dict_mgr:scan() or {}
+    end
+    return self._dictionary_scan_cache
+end
+
 function ZhDictWindow:catalogAliasFor(name, scanned_override)
+    local aliases = self.get_options().catalog_aliases
+    if type(aliases) ~= "table" or next(aliases) == nil then
+        return nil
+    end
     if not self.dict_mgr or not self.dict_mgr.scan then
         return nil
     end
-    local aliases = self.get_options().catalog_aliases or {}
-    local scanned = scanned_override or self.dict_mgr:scan()
+    local scanned = scanned_override or self:getScannedDicts()
     for i = 1, #scanned do
         local entry = scanned[i]
         if entry.name == name and type(entry.stem) == "string" then
@@ -974,11 +994,11 @@ function ZhDictWindow:displayDictionaryName(name)
     return string.format(label, translated_from, translated_from, translated_to)
 end
 
-function ZhDictWindow:isBuiltInDictionary(name)
+function ZhDictWindow:isBuiltInDictionary(name, scanned_override)
     if not self.dict_mgr or not self.dict_mgr.scan then
         return false
     end
-    local scanned = self.dict_mgr:scan()
+    local scanned = scanned_override or self:getScannedDicts()
     for i = 1, #scanned do
         if scanned[i].is_builtin and scanned[i].name == name then
             return true
@@ -987,15 +1007,11 @@ function ZhDictWindow:isBuiltInDictionary(name)
     return false
 end
 
-function ZhDictWindow:bundledDictionaryPriority(name)
+function ZhDictWindow:bundledDictionaryPriority(name, scanned_override)
     if not self.dict_mgr or not self.dict_mgr.scan then
         return 100
     end
-    local scanned = self._dictionary_scan_cache
-    if not scanned then
-        scanned = self.dict_mgr:scan()
-        self._dictionary_scan_cache = scanned
-    end
+    local scanned = scanned_override or self:getScannedDicts()
     for i = 1, #scanned do
         local entry = scanned[i]
         if entry.is_builtin and entry.name == name then
@@ -3416,20 +3432,24 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     opts_pill = opts_pill or {}
     local pill_w = opts_pill.width or Screen:scaleBySize(108)
     local bg = opts_pill.background or Blitbuffer.COLOR_WHITE
-    local outer_r = opts_pill.radius or 14
-    local inner_r = math.max(6, outer_r - 2)
+    local border_px = Screen:scaleBySize(opts_pill.bordersize or 1)
+    local pad_h = Screen:scaleBySize(5)
+    local pad_v = Screen:scaleBySize(2)
+    local outer_r = Screen:scaleBySize(opts_pill.radius or 14)
+    local inner_r = math.max(0, outer_r - border_px - pad_v)
+    local inner_btn_w = math.max(20, pill_w - (border_px + pad_h) * 2)
     local btn = Button:new{
         text = text,
         enabled = opts_pill.enabled ~= false,
         text_font_face = ui_face_name,
         text_font_size = math.min(opts_pill.font_size or sizes.banner_px, 19),
         text_font_bold = opts_pill.bold == true,
-        width = math.max(24, pill_w - Screen:scaleBySize(10)),
-        max_width = math.max(24, pill_w - Screen:scaleBySize(14)),
+        width = inner_btn_w,
+        max_width = math.max(20, inner_btn_w - Screen:scaleBySize(4)),
         bordersize = 0,
-        radius = Screen:scaleBySize(inner_r),
+        radius = inner_r,
         padding_v = Screen:scaleBySize(opts_pill.padding_v or 7),
-        padding_h = Screen:scaleBySize(4),
+        padding_h = Screen:scaleBySize(2),
         margin = 0,
         background = bg,
         show_parent = self,
@@ -3437,14 +3457,14 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     }
     return FrameContainer:new{
         width = pill_w,
-        radius = Screen:scaleBySize(outer_r),
-        bordersize = Screen:scaleBySize(opts_pill.bordersize or 1),
+        radius = outer_r,
+        bordersize = border_px,
         color = opts_pill.color or Blitbuffer.COLOR_DARK_GRAY,
         background = bg,
-        padding_top = Screen:scaleBySize(2),
-        padding_bottom = Screen:scaleBySize(2),
-        padding_left = Screen:scaleBySize(4),
-        padding_right = Screen:scaleBySize(4),
+        padding_top = pad_v,
+        padding_bottom = pad_v,
+        padding_left = pad_h,
+        padding_right = pad_h,
         margin = 0,
         btn,
     }
@@ -4289,37 +4309,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
     }
 
     local function buildPillButton(text, opts_pill, cb)
-        opts_pill = opts_pill or {}
-        local pill_w = opts_pill.width or Screen:scaleBySize(108)
-        local bg = opts_pill.background or Blitbuffer.COLOR_WHITE
-        local btn = Button:new{
-            text = text,
-            text_font_face = ui_face_name,
-            text_font_size = math.min(sizes.banner_px, 19),
-            text_font_bold = opts_pill.bold == true,
-            width = pill_w - Screen:scaleBySize(8),
-            max_width = math.max(30, pill_w - Screen:scaleBySize(12)),
-            bordersize = 0,
-            padding_v = Screen:scaleBySize(7),
-            padding_h = Screen:scaleBySize(4),
-            margin = 0,
-            background = bg,
-            show_parent = self,
-            callback = cb,
-        }
-        return FrameContainer:new{
-            width = pill_w,
-            radius = Screen:scaleBySize(14),
-            bordersize = Screen:scaleBySize(opts_pill.bordersize or 1),
-            color = opts_pill.color or Blitbuffer.COLOR_DARK_GRAY,
-            background = bg,
-            padding_top = Screen:scaleBySize(1),
-            padding_bottom = Screen:scaleBySize(1),
-            padding_left = Screen:scaleBySize(4),
-            padding_right = Screen:scaleBySize(4),
-            margin = 0,
-            btn,
-        }
+        return self:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     end
 
     if active_tab == "installed" then
@@ -4672,8 +4662,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             })
         else
             local locale = self:getActiveLocaleKey()
-            local scanned = self.dict_mgr:scan()
-            self._dictionary_scan_cache = scanned
+            local scanned = self:getScannedDicts()
             local reconciled = self.dict_mgr:reconcileOfficialManifest(manifest, scanned)
 
             local card_pad_h = Screen:scaleBySize(14)
@@ -5079,7 +5068,7 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
     local builtin_by_name = {}
     local external_by_name = {}
     if self.dict_mgr then
-        local scanned = self.dict_mgr:scan()
+        local scanned = self:getScannedDicts()
         for i = 1, #scanned do
             local scanned_entry = scanned[i]
             if scanned_entry.is_builtin then
