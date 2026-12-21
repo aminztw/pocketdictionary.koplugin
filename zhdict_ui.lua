@@ -1564,6 +1564,21 @@ function ZhDictWindow:runWithNetwork(task_fn)
     end
 end
 
+local function runTrappedSubprocess(Trapper, InfoMessage, task_fn, message_text)
+    local trap_msg = InfoMessage:new{ text = message_text }
+    UIManager:show(trap_msg)
+    if type(UIManager.forceRePaint) == "function" then
+        UIManager:forceRePaint()
+    end
+    local completed, payload = Trapper:dismissableRunInSubprocess(task_fn, trap_msg)
+    trap_msg.dismiss_callback = nil
+    UIManager:close(trap_msg)
+    if type(UIManager.forceRePaint) == "function" then
+        UIManager:forceRePaint()
+    end
+    return completed, payload
+end
+
 function ZhDictWindow:openOfficialDownloads(opts)
     opts = opts or {}
     self:closeInlineKeyboard()
@@ -1593,12 +1608,15 @@ function ZhDictWindow:openOfficialDownloads(opts)
             and ok_info and InfoMessage
         if can_trap then
             Trapper:wrap(function()
-                local completed, payload = Trapper:dismissableRunInSubprocess(function()
-                    local m, e = self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
-                    return { manifest = m, err = e }
-                end, InfoMessage:new{
-                    text = self:t("Checking available dictionaries..."),
-                })
+                local completed, payload = runTrappedSubprocess(
+                    Trapper,
+                    InfoMessage,
+                    function()
+                        local m, e = self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
+                        return { manifest = m, err = e }
+                    end,
+                    self:t("Checking available dictionaries...")
+                )
                 if not completed then
                     self.dict_mgr_fetch_err = "cancelled"
                     self:rebuildUI()
@@ -1797,13 +1815,14 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
 
                 -- Gentle e-ink-friendly progress polling during Stage 1 download
                 local poll_active = true
-                local last_pct = -10
+                local last_pct = -5
                 local last_bytes = 0
                 local total_bytes = tonumber(item.zip_size_bytes) or 0
                 local ok_notif, Notification = pcall(require, "ui/widget/notification")
                 local can_notify = ok_notif and Notification and type(Notification.notify) == "function"
                     and type(UIManager.scheduleIn) == "function"
                     and type(self.dict_mgr.getFileSize) == "function"
+                local notify_source = (can_notify and Notification.SOURCE_ALWAYS_SHOW) or 0x8000
                 local poll_fn
                 poll_fn = function()
                     if not poll_active then
@@ -1813,7 +1832,7 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
                     if cur > 0 then
                         if total_bytes > 0 then
                             local pct = math.min(99, math.floor((cur * 100) / total_bytes))
-                            if pct >= last_pct + 15 and cur > last_bytes then
+                            if pct >= last_pct + 10 and cur > last_bytes then
                                 last_pct = pct
                                 last_bytes = cur
                                 pcall(Notification.notify, Notification, string.format(
@@ -1821,28 +1840,28 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
                                     self.dict_mgr.formatSize(cur),
                                     self.dict_mgr.formatSize(total_bytes),
                                     pct
-                                ))
+                                ), notify_source, true)
                             end
                         elseif cur >= last_bytes + (2 * 1024 * 1024) then
                             last_bytes = cur
                             pcall(Notification.notify, Notification, string.format(
                                 self:t("Downloading: %s"),
                                 self.dict_mgr.formatSize(cur)
-                            ))
+                            ), notify_source, true)
                         end
                     end
                     if poll_active then
-                        UIManager:scheduleIn(2.5, poll_fn)
+                        UIManager:scheduleIn(2.0, poll_fn)
                     end
                 end
                 if can_notify then
-                    UIManager:scheduleIn(2.5, poll_fn)
+                    UIManager:scheduleIn(2.0, poll_fn)
                 end
 
-                local c1, p1 = Trapper:dismissableRunInSubprocess(function()
+                local c1, p1 = runTrappedSubprocess(Trapper, InfoMessage, function()
                     local ok_dl, dl_res = self.dict_mgr:downloadOfficialArchive(session)
                     return { ok = ok_dl == true, res = dl_res }
-                end, InfoMessage:new{ text = step1_msg })
+                end, step1_msg)
 
                 poll_active = false
                 if type(UIManager.unschedule) == "function" then
@@ -1863,10 +1882,10 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
                     self:t('Step 2/3: Verifying "%s"...\nChecking file integrity (SHA-256).'),
                     title
                 )
-                local c2, p2 = Trapper:dismissableRunInSubprocess(function()
+                local c2, p2 = runTrappedSubprocess(Trapper, InfoMessage, function()
                     local ok_v, v_err = self.dict_mgr:verifyOfficialArchive(session)
                     return { ok = ok_v == true, res = v_err }
-                end, InfoMessage:new{ text = step2_msg })
+                end, step2_msg)
                 if not c2 then
                     finishDownload(false, "cancelled")
                     return
@@ -1881,10 +1900,10 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
                     self:t('Step 3/3: Installing "%s"...\nExtracting files, please wait.'),
                     title
                 )
-                local c3, p3 = Trapper:dismissableRunInSubprocess(function()
+                local c3, p3 = runTrappedSubprocess(Trapper, InfoMessage, function()
                     local ok_i, i_res = self.dict_mgr:extractAndInstallOfficialArchive(session)
                     return { ok = ok_i == true, res = i_res }
-                end, InfoMessage:new{ text = step3_msg })
+                end, step3_msg)
                 if not c3 then
                     finishDownload(false, "cancelled")
                 elseif type(p3) == "table" then
@@ -1895,12 +1914,10 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
             end)
         elseif can_trap then
             Trapper:wrap(function()
-                local completed, payload = Trapper:dismissableRunInSubprocess(function()
+                local completed, payload = runTrappedSubprocess(Trapper, InfoMessage, function()
                     local ok, res = self.dict_mgr:installOfficialDict(item)
                     return { ok = ok == true, res = res }
-                end, InfoMessage:new{
-                    text = step1_msg,
-                })
+                end, step1_msg)
                 if not completed then
                     finishDownload(false, "cancelled")
                 elseif type(payload) == "table" then

@@ -1157,6 +1157,7 @@ function DictMgr.httpRequest(url, opts)
         local chunks = {}
         local dst_fh = nil
         local downloaded = 0
+        local last_flush_bytes = 0
         local last_report_bytes = 0
         local last_report_time = 0
         local cancelled = false
@@ -1186,6 +1187,10 @@ function DictMgr.httpRequest(url, opts)
                     return nil, write_err
                 end
                 downloaded = downloaded + #chunk
+                if (downloaded - last_flush_bytes) >= 262144 then
+                    last_flush_bytes = downloaded
+                    pcall(dst_fh.flush, dst_fh)
+                end
                 if on_progress then
                     local now = os.time()
                     if (downloaded - last_report_bytes) >= 262144 or (now - last_report_time) >= 1 then
