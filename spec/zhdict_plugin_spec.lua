@@ -1458,6 +1458,18 @@ describe("zhdict standalone plugin", function()
         assert.is_true(win.last_home_layout.inner_w <= win.last_home_layout.content_w - win.last_home_layout.horizontal_margin * 2,
             "home content must remain inside the screen horizontal margins at extra-large font")
         assert.are.equal(1072, win.last_home_layout.content_w)
+        assert.is_true(win.last_home_layout.top_aligned, "home with dictionaries must top-align above virtual keyboard")
+        assert.is_true(win.last_home_layout.top_spacer_h <= 60, "home top spacer must stay compact above keyboard")
+
+        -- History tag chips must wrap by width and size row height dynamically to prevent overlap
+        win:buildTagChips({ "圖書館管理員", "國際化測試詞", "中華民國教育部", "辭典檢索範例", "電子書閱讀器" }, 320, win:getFontSizes(), win:getUiFaceName())
+        assert(win.last_chip_rows ~= nil and #win.last_chip_rows >= 2, "wide chips must wrap into multiple rows")
+        for r = 1, #win.last_chip_rows do
+            assert.is_true(win.last_chip_rows[r].height >= 38, "chip row height must fit chip content")
+            if win.last_chip_rows[r].count > 1 then
+                assert.is_true(win.last_chip_rows[r].width <= 320, "multi-chip row must never exceed max_w")
+            end
+        end
         opts.font_size = "medium"
         win.view_mode = "result"
 

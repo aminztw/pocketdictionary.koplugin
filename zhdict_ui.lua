@@ -2877,55 +2877,92 @@ function ZhDictWindow:buildTagChips(words, max_w, sizes, ui_face_name)
     local chip_fs = math.max(15, sizes.banner_px)
     local gap_x = Screen:scaleBySize(10)
     local gap_y = Screen:scaleBySize(10)
-    local per_row = 3
-    local rows = { align = "center" }
+    local max_per_row = 3
+    local chip_pad_h = Screen:scaleBySize(12)
+    local chip_border = Screen:scaleBySize(1)
+    local max_chip_text_w = math.max(Screen:scaleBySize(60), max_w - (chip_pad_h + chip_border) * 2 - Screen:scaleBySize(8))
 
+    local chip_entries = {}
+    for i = 1, #words do
+        local word = words[i]
+        local chip_btn = Button:new{
+            text = truncateUtf8(word, 10),
+            text_font_face = ui_face_name,
+            text_font_size = chip_fs,
+            max_width = max_chip_text_w,
+            bordersize = 0,
+            padding_v = Screen:scaleBySize(5),
+            padding_h = Screen:scaleBySize(2),
+            margin = 0,
+            show_parent = self,
+            callback = function()
+                self:closeInlineKeyboard()
+                self:performLookup(word, true)
+            end,
+        }
+        local chip_frame = FrameContainer:new{
+            radius = Screen:scaleBySize(12),
+            bordersize = chip_border,
+            color = Blitbuffer.COLOR_GRAY,
+            background = Blitbuffer.COLOR_WHITE,
+            padding_top = Screen:scaleBySize(3),
+            padding_bottom = Screen:scaleBySize(3),
+            padding_left = chip_pad_h,
+            padding_right = chip_pad_h,
+            margin = 0,
+            chip_btn,
+        }
+        local sz = chip_frame.getSize and chip_frame:getSize() or nil
+        local cw = (type(sz) == "table" and tonumber(sz.w)) or Screen:scaleBySize(90)
+        local ch = (type(sz) == "table" and tonumber(sz.h)) or (chip_fs + Screen:scaleBySize(20))
+        chip_entries[#chip_entries + 1] = {
+            widget = chip_frame,
+            w = cw,
+            h = ch,
+        }
+    end
+
+    local rows = { align = "center" }
+    local row_stats = {}
     local idx = 1
-    while idx <= #words do
+    while idx <= #chip_entries do
         local row_items = { align = "center" }
         local count_in_row = 0
-        while idx <= #words and count_in_row < per_row do
-            local word = words[idx]
+        local row_w = 0
+        local row_h = Screen:scaleBySize(38)
+
+        while idx <= #chip_entries and count_in_row < max_per_row do
+            local entry = chip_entries[idx]
+            local needed = (count_in_row > 0) and (gap_x + entry.w) or entry.w
+            if count_in_row > 0 and (row_w + needed) > max_w then
+                break
+            end
             if count_in_row > 0 then
                 row_items[#row_items + 1] = HorizontalSpan:new{ width = gap_x }
             end
-            local chip_btn = Button:new{
-                text = truncateUtf8(word, 10),
-                text_font_face = ui_face_name,
-                text_font_size = chip_fs,
-                bordersize = 0,
-                padding_v = Screen:scaleBySize(4),
-                padding_h = Screen:scaleBySize(2),
-                margin = 0,
-                show_parent = self,
-                callback = function()
-                    self:closeInlineKeyboard()
-                    self:performLookup(word, true)
-                end,
-            }
-            row_items[#row_items + 1] = FrameContainer:new{
-                radius = Screen:scaleBySize(12),
-                bordersize = Screen:scaleBySize(1),
-                color = Blitbuffer.COLOR_GRAY,
-                background = Blitbuffer.COLOR_WHITE,
-                padding_top = Screen:scaleBySize(3),
-                padding_bottom = Screen:scaleBySize(3),
-                padding_left = Screen:scaleBySize(12),
-                padding_right = Screen:scaleBySize(12),
-                margin = 0,
-                chip_btn,
-            }
-            idx = idx + 1
+            row_items[#row_items + 1] = entry.widget
+            row_w = row_w + needed
+            if entry.h > row_h then
+                row_h = entry.h
+            end
             count_in_row = count_in_row + 1
+            idx = idx + 1
         end
-        if #rows > 0 then
+
+        if #row_stats > 0 then
             rows[#rows + 1] = VerticalSpan:new{ width = gap_y }
         end
+        row_stats[#row_stats + 1] = {
+            count = count_in_row,
+            width = row_w,
+            height = row_h,
+        }
         rows[#rows + 1] = CenterContainer:new{
-            dimen = Geom:new{ w = max_w, h = Screen:scaleBySize(40) },
+            dimen = Geom:new{ w = max_w, h = row_h },
             HorizontalGroup:new(row_items),
         }
     end
+    self.last_chip_rows = row_stats
     return VerticalGroup:new(rows)
 end
 
@@ -2935,9 +2972,24 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
     local horizontal_margin = Screen:scaleBySize(12)
     local inner_w = math.max(100, math.min(content_w - horizontal_margin * 2,
         math.floor(content_w * 0.86)))
-    local top_spacer_h = math.max(Screen:scaleBySize(16), math.floor(body_h * 0.10))
+    local installed = self.backend and self.backend:listDictionaries() or {}
+    local has_dicts = (#installed > 0)
+    -- Keep search input high enough on compact e-ink screens (e.g. Kindle Basic)
+    -- so the virtual keyboard never covers the search box when focused.
+    local top_spacer_h
+    local emblem_size
+    local title_gap
+    if has_dicts then
+        top_spacer_h = math.max(Screen:scaleBySize(14), math.min(Screen:scaleBySize(38), math.floor(body_h * 0.045)))
+        emblem_size = Screen:scaleBySize(52)
+        title_gap = Screen:scaleBySize(16)
+    else
+        top_spacer_h = math.max(Screen:scaleBySize(16), math.floor(body_h * 0.10))
+        emblem_size = Screen:scaleBySize(64)
+        title_gap = Screen:scaleBySize(22)
+    end
 
-    local emblem = self:buildEmblemWidget(Screen:scaleBySize(64))
+    local emblem = self:buildEmblemWidget(emblem_size)
     local brand_title = TextBoxWidget:new{
         text = self:t("Pocket Dictionary"),
         face = self:getUiFace(math.min(sizes.def_px + 4, 34)),
@@ -2952,13 +3004,12 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
     }
     if emblem then
         items[#items + 1] = emblem
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
     end
     items[#items + 1] = brand_title
-    items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(22) }
+    items[#items + 1] = VerticalSpan:new{ width = title_gap }
 
-    local installed = self.backend and self.backend:listDictionaries() or {}
-    if #installed == 0 then
+    if not has_dicts then
         self.welcome_quick_words = nil
         self.home_chips = {}
         local empty_text = self:t("No dictionaries yet. Download a free dictionary to start searching offline.")
@@ -3136,7 +3187,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             end,
         }
         items[#items + 1] = dict_switch
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(28) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(20) }
 
         local hist_items = self.history and self.history:list() or {}
         local chips = {}
@@ -3171,11 +3222,23 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         content_w = content_w,
         inner_w = inner_w,
         horizontal_margin = horizontal_margin,
+        top_aligned = has_dicts,
+        top_spacer_h = top_spacer_h,
     }
-    local centered_items = CenterContainer:new{
-        dimen = Geom:new{ w = content_w, h = body_h },
-        VerticalGroup:new(items),
-    }
+    local home_group = VerticalGroup:new(items)
+    local positioned_items
+    if has_dicts then
+        local group_h = widgetHeight(home_group, body_h)
+        positioned_items = CenterContainer:new{
+            dimen = Geom:new{ w = content_w, h = math.min(body_h, group_h) },
+            home_group,
+        }
+    else
+        positioned_items = CenterContainer:new{
+            dimen = Geom:new{ w = content_w, h = body_h },
+            home_group,
+        }
+    end
     return FrameContainer:new{
         width = content_w,
         height = body_h,
@@ -3187,7 +3250,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
         allow_mirroring = false,
-        centered_items,
+        positioned_items,
     }
 end
 
