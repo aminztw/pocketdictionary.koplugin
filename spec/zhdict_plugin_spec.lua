@@ -2782,6 +2782,166 @@ describe("zhdict dictionary manager", function()
         os.execute("rm -rf '" .. tmp .. "'")
         if not ok then error(err) end
     end)
+
+    it("shows 3-stage progress messages, live MB/% toasts, and handles cancel cleanly", function()
+        local shown_widgets = {}
+        local next_ticks = {}
+        local scheduled_polls = {}
+        local unscheduled_count = 0
+        local notifications = {}
+        local stage_messages = {}
+        local stages_called = {}
+        local cleanup_calls = 0
+
+        local prev_uimanager = package.loaded["ui/uimanager"]
+        local prev_net = package.loaded["ui/network/manager"]
+        local prev_trapper = package.loaded["ui/trapper"]
+        local prev_notif = package.loaded["ui/widget/notification"]
+
+        package.loaded["ui/uimanager"] = {
+            show = function(_, widget) shown_widgets[#shown_widgets + 1] = widget end,
+            close = function() end,
+            nextTick = function(_, fn) next_ticks[#next_ticks + 1] = fn end,
+            scheduleIn = function(_, _, fn) scheduled_polls[#scheduled_polls + 1] = fn end,
+            unschedule = function(_, _) unscheduled_count = unscheduled_count + 1 end,
+            setDirty = function() end,
+        }
+        package.loaded["ui/network/manager"] = nil
+        package.loaded["ui/widget/notification"] = {
+            notify = function(_, text) notifications[#notifications + 1] = text end,
+        }
+
+        local cancel_stage1 = false
+        local current_file_size = 0
+        package.loaded["ui/trapper"] = {
+            wrap = function(_, fn) fn() end,
+            dismissableRunInSubprocess = function(_, fn, info_widget)
+                stage_messages[#stage_messages + 1] = info_widget and info_widget.text or ""
+                if #stage_messages == 1 then
+                    -- Simulate periodic UIManager timer ticks while Stage 1 downloads
+                    if #scheduled_polls > 0 then
+                        current_file_size = 8 * 1024 * 1024 -- ~18%
+                        scheduled_polls[#scheduled_polls]()
+                        current_file_size = 24 * 1024 * 1024 -- ~54%
+                        scheduled_polls[#scheduled_polls]()
+                    end
+                    if cancel_stage1 then
+                        return false, nil
+                    end
+                end
+                local single_result = fn()
+                return true, single_result
+            end,
+        }
+
+        local ok, err = pcall(function()
+            local ZhDictWindow = dofile("zhdict_ui.lua")
+            local l10n_fn = dofile("zhdict_l10n.lua")
+
+            local installed_dicts = {}
+            local item = {
+                id = "moedict",
+                folder = "moedict",
+                stem = "moedict",
+                bookname = "教育部重編國語辭典修訂本（萌典）",
+                title_i18n = { zh_TW = "教育部重編國語辭典修訂本", en = "MOE Revised Dictionary" },
+                version = "2015_20260929",
+                zip_size_bytes = 44 * 1024 * 1024,
+                url = "https://example.invalid/moedict.zip",
+            }
+            local staged_mgr = {
+                formatSize = DictMgr.formatSize,
+                localizedManifestField = DictMgr.localizedManifestField,
+                scan = function() return {} end,
+                getFileSize = function() return current_file_size end,
+                prepareOfficialDownload = function(_, it)
+                    stages_called[#stages_called + 1] = "prepare"
+                    return true, { id = it.id, zip_path = "/tmp/fake.part" }
+                end,
+                downloadOfficialArchive = function()
+                    stages_called[#stages_called + 1] = "download"
+                    return true, 44 * 1024 * 1024
+                end,
+                verifyOfficialArchive = function()
+                    stages_called[#stages_called + 1] = "verify"
+                    return true, nil
+                end,
+                extractAndInstallOfficialArchive = function(_, sess)
+                    stages_called[#stages_called + 1] = "extract"
+                    installed_dicts = { item.bookname }
+                    return true, { id = sess.id, bookname = item.bookname }
+                end,
+                cleanupDownloadTmp = function()
+                    cleanup_calls = cleanup_calls + 1
+                end,
+            }
+            local win = ZhDictWindow:new{
+                plugin_dir = ".",
+                converter = { buildQueryWords = function(_, q) return { q } end },
+                backend = {
+                    listDictionaries = function() return installed_dicts end,
+                    clearCache = function() end,
+                    lookup = function() return {} end,
+                },
+                history = { list = function() return {} end },
+                favorites = { list = function() return {} end },
+                dict_mgr = staged_mgr,
+                get_options = function() return { ui_lang = "zh_TW", disabled_dicts = {} } end,
+                toggle_option = function() end,
+                set_option = function() end,
+                l10n = l10n_fn,
+            }
+
+            -- Full 3-stage success path
+            win:startOfficialDictDownload(item)
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            assert.are.equal(4, #stages_called)
+            assert.are.equal("prepare", stages_called[1])
+            assert.are.equal("download", stages_called[2])
+            assert.are.equal("verify", stages_called[3])
+            assert.are.equal("extract", stages_called[4])
+            assert.are.equal(3, #stage_messages)
+            assert(stage_messages[1]:find("步驟 1/3", 1, true), "Stage 1 message must indicate step 1/3")
+            assert(stage_messages[2]:find("步驟 2/3", 1, true), "Stage 2 message must indicate step 2/3")
+            assert(stage_messages[3]:find("步驟 3/3", 1, true), "Stage 3 message must indicate step 3/3")
+            assert.are.equal(2, #notifications, "Stage 1 polling must emit MB/% progress toasts")
+            assert(notifications[1]:find("18%", 1, true))
+            assert(notifications[2]:find("54%", 1, true))
+            assert.is_true(unscheduled_count >= 1, "Stage 1 timer must be unscheduled after download")
+            assert.are.equal(1, #installed_dicts)
+
+            -- Cancel during Stage 1 must abort Stages 2 & 3, clean tmp, and notify cancelled
+            stage_messages = {}
+            stages_called = {}
+            notifications = {}
+            scheduled_polls = {}
+            shown_widgets = {}
+            cleanup_calls = 0
+            cancel_stage1 = true
+
+            win:startOfficialDictDownload(item, { return_to_details = true })
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            assert.are.equal(1, #stage_messages, "cancelled Stage 1 must not start Stage 2 or 3")
+            assert.are.equal(1, #stages_called)
+            assert.are.equal("prepare", stages_called[1])
+            assert.is_true(cleanup_calls >= 1, "cancelled download must clean temporary files")
+            assert.are.equal(l10n_fn("Download cancelled."), shown_widgets[#shown_widgets].text)
+        end)
+
+        package.loaded["ui/uimanager"] = prev_uimanager
+        package.loaded["ui/network/manager"] = prev_net
+        package.loaded["ui/trapper"] = prev_trapper
+        package.loaded["ui/widget/notification"] = prev_notif
+        if not ok then
+            error(err)
+        end
+    end)
 end)
 
 if standalone then
