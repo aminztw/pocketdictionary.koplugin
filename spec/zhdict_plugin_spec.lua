@@ -2656,6 +2656,48 @@ describe("zhdict dictionary manager", function()
             assert.are.equal("ja_ko", win.last_dict_mgr_state.curated_category, "Japanese users default to JA/KO filter")
             assert.are.equal(1, #win.last_dict_mgr_state.curated_cards)
             assert(win.last_dict_mgr_state.curated_cards[1].title:find("JMdict", 1, true))
+
+            -- Step 6: Multi-page curated pagination stays strictly consistent across footer, body, and Next/Prev
+            local many_catalog = {}
+            for idx = 1, 12 do
+                many_catalog[idx] = {
+                    name = string.format("Dict-%02d", idx),
+                    lang_in = "eng",
+                    lang_out = "eng",
+                    entries = 10000 - idx * 10,
+                    url = string.format("https://x/d%02d.zip", idx),
+                }
+            end
+            win.curated_catalog_override = many_catalog
+            win:openCuratedDownloads("en", 1)
+            local st_p1 = win.last_dict_mgr_state
+            assert.is_true(st_p1.curated_total_pages >= 3, "12 dicts must span multiple pages")
+            assert.are.equal(1, st_p1.curated_page)
+            local p1_first = st_p1.curated_cards[1].name
+            local f_p1 = win.last_footer_buttons[1]
+            assert.is_false(f_p1[1].enabled, "Prev page disabled on page 1")
+            assert.are.equal(string.format("1 / %d", st_p1.curated_total_pages), f_p1[2].text)
+            assert.is_true(f_p1[3].enabled, "Next page enabled on page 1")
+
+            f_p1[3].callback()
+            local st_p2 = win.last_dict_mgr_state
+            assert.are.equal(2, st_p2.curated_page)
+            assert.is_true(st_p2.curated_cards[1].name ~= p1_first, "page 2 must show different dicts")
+            local f_p2 = win.last_footer_buttons[1]
+            assert.is_true(f_p2[1].enabled, "Prev page enabled on page 2")
+            assert.are.equal(string.format("2 / %d", st_p2.curated_total_pages), f_p2[2].text)
+
+            -- Advance to last page and verify Next disables cleanly
+            while win.last_dict_mgr_state.curated_page < win.last_dict_mgr_state.curated_total_pages do
+                win:onNextResult()
+            end
+            local st_last = win.last_dict_mgr_state
+            assert.are.equal(st_last.curated_total_pages, st_last.curated_page)
+            assert.is_false(win.last_footer_buttons[1][3].enabled, "Next page disabled on last page")
+
+            -- Step back to page 1 cleanly
+            win:onPrevResult()
+            assert.are.equal(st_last.curated_total_pages - 1, win.last_dict_mgr_state.curated_page)
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager

@@ -3286,16 +3286,20 @@ function ZhDictWindow:collectDictManagerData()
     }
 end
 
-function ZhDictWindow:dictManagerInstalledPerPage(body_h)
-    local overhead = Screen:scaleBySize(116)
-    local slot_h = Screen:scaleBySize(96)
-    return math.max(3, math.floor(math.max(slot_h * 3, (body_h or 600) - overhead) / slot_h))
+function ZhDictWindow:dictManagerInstalledPerPage()
+    local sizes = self:getFontSizes()
+    local screen_h = Screen:getHeight()
+    local chrome_h = Screen:scaleBySize(248)
+    local slot_h = math.max(Screen:scaleBySize(108), Screen:scaleBySize(sizes.ui_px * 3 + 52))
+    return math.max(2, math.min(6, math.floor(math.max(slot_h * 2, screen_h - chrome_h) / slot_h)))
 end
 
-function ZhDictWindow:dictManagerCuratedPerPage(body_h)
-    local overhead = Screen:scaleBySize(172)
-    local slot_h = Screen:scaleBySize(86)
-    return math.max(3, math.floor(math.max(slot_h * 3, (body_h or 600) - overhead) / slot_h))
+function ZhDictWindow:dictManagerCuratedPerPage()
+    local sizes = self:getFontSizes()
+    local screen_h = Screen:getHeight()
+    local chrome_h = Screen:scaleBySize(296)
+    local slot_h = math.max(Screen:scaleBySize(112), Screen:scaleBySize(sizes.ui_px * 3 + 56))
+    return math.max(2, math.min(5, math.floor(math.max(slot_h * 2, screen_h - chrome_h) / slot_h)))
 end
 
 function ZhDictWindow:buildDictManagerBody(content_w, body_h)
@@ -3595,7 +3599,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 padding = 20,
             })
         else
-            local per_page = self:dictManagerInstalledPerPage(body_h)
+            local per_page = self:dictManagerInstalledPerPage()
             local total_pages = math.max(1, math.ceil(#dicts / per_page))
             if self.dict_mgr_page > total_pages then self.dict_mgr_page = total_pages end
             if self.dict_mgr_page < 1 then self.dict_mgr_page = 1 end
@@ -4046,7 +4050,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 { radius = 14, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 22 }
             )
         else
-            local per_page = self:dictManagerCuratedPerPage(body_h)
+            local per_page = self:dictManagerCuratedPerPage()
             local total_pages = math.max(1, math.ceil(#curated_items / per_page))
             local cur_page = self.dict_mgr_curated_page or 1
             if cur_page > total_pages then cur_page = total_pages end
@@ -4091,7 +4095,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             for i = start_idx, end_idx do
                 local item = curated_items[i]
                 local dir_label = item.dir_tag and self:t(item.dir_tag) or ""
-                local title_line = (item.recommended and ("★ " .. item.name) or item.name)
+                local short_name = truncateUtf8(item.name or "", 38)
+                local title_line = (item.recommended and ("★ " .. short_name) or short_name)
                 local is_installed = installed_names[(item.name or ""):lower()] == true
 
                 local meta_parts = {}
@@ -4102,7 +4107,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     meta_parts[#meta_parts + 1] = self.dict_mgr.formatEntryCount(item.entries) .. self:t(" entries")
                 end
                 if item.license and item.license ~= "" then
-                    meta_parts[#meta_parts + 1] = item.license
+                    meta_parts[#meta_parts + 1] = truncateUtf8(item.license, 22)
                 end
 
                 local open_confirm = function()
@@ -4526,9 +4531,9 @@ function ZhDictWindow:buildFooterButtons(body_h)
             local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
             local curated_items = (self.dict_mgr and self.dict_mgr.loadCuratedCatalog)
                 and (self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override) or {}) or {}
-            local per_page = self:dictManagerCuratedPerPage(body_h)
+            local per_page = self:dictManagerCuratedPerPage()
             local total_pages = math.max(1, math.ceil(#curated_items / per_page))
-            local cur_page = self.dict_mgr_curated_page or 1
+            local cur_page = math.max(1, math.min(total_pages, self.dict_mgr_curated_page or 1))
             if total_pages > 1 then
                 row[#row + 1] = withIcon({
                     text = self:t("Prev page"),
@@ -4537,6 +4542,10 @@ function ZhDictWindow:buildFooterButtons(body_h)
                         self:onPrevResult()
                     end,
                 }, "chevron.left")
+                row[#row + 1] = {
+                    text = string.format("%d / %d", cur_page, total_pages),
+                    enabled = false,
+                }
                 row[#row + 1] = withIcon({
                     text = self:t("Next page"),
                     enabled = cur_page < total_pages,
@@ -4544,7 +4553,54 @@ function ZhDictWindow:buildFooterButtons(body_h)
                         self:onNextResult()
                     end,
                 }, "chevron.right")
+            else
+                row[#row + 1] = {
+                    text = self:t("Refresh"),
+                    callback = function()
+                        if self.backend then
+                            if self.backend.clearCache then
+                                self.backend:clearCache()
+                            end
+                            self.backend:listDictionaries(true)
+                        end
+                        self._dictionary_scan_cache = nil
+                        self:rebuildUI()
+                    end,
+                }
+                row[#row + 1] = withIcon({
+                    text = self:t("Guide"),
+                    callback = function()
+                        self:openDictGuide(true)
+                    end,
+                }, "info")
             end
+            row[#row + 1] = home_btn
+            return { row }
+        end
+
+        local per_page = self:dictManagerInstalledPerPage()
+        local total_pages = math.max(1, math.ceil(#data.dicts / per_page))
+        local cur_inst_page = math.max(1, math.min(total_pages, self.dict_mgr_page or 1))
+        if total_pages > 1 then
+            row[#row + 1] = withIcon({
+                text = self:t("Prev page"),
+                enabled = cur_inst_page > 1,
+                callback = function()
+                    self:onPrevResult()
+                end,
+            }, "chevron.left")
+            row[#row + 1] = {
+                text = string.format("%d / %d", cur_inst_page, total_pages),
+                enabled = false,
+            }
+            row[#row + 1] = withIcon({
+                text = self:t("Next page"),
+                enabled = cur_inst_page < total_pages,
+                callback = function()
+                    self:onNextResult()
+                end,
+            }, "chevron.right")
+        else
             row[#row + 1] = {
                 text = self:t("Refresh"),
                 callback = function()
@@ -4555,6 +4611,8 @@ function ZhDictWindow:buildFooterButtons(body_h)
                         self.backend:listDictionaries(true)
                     end
                     self._dictionary_scan_cache = nil
+                    self._builtin_dict_names = nil
+                    self.dict_mgr_page = 1
                     self:rebuildUI()
                 end,
             }
@@ -4564,49 +4622,7 @@ function ZhDictWindow:buildFooterButtons(body_h)
                     self:openDictGuide(true)
                 end,
             }, "info")
-            row[#row + 1] = home_btn
-            return { row }
         end
-
-        local per_page = self:dictManagerInstalledPerPage(body_h)
-        local total_pages = math.max(1, math.ceil(#data.dicts / per_page))
-        if total_pages > 1 then
-            row[#row + 1] = withIcon({
-                text = self:t("Prev page"),
-                enabled = self.dict_mgr_page > 1,
-                callback = function()
-                    self:onPrevResult()
-                end,
-            }, "chevron.left")
-            row[#row + 1] = withIcon({
-                text = self:t("Next page"),
-                enabled = self.dict_mgr_page < total_pages,
-                callback = function()
-                    self:onNextResult()
-                end,
-            }, "chevron.right")
-        end
-        row[#row + 1] = {
-            text = self:t("Refresh"),
-            callback = function()
-                if self.backend then
-                    if self.backend.clearCache then
-                        self.backend:clearCache()
-                    end
-                    self.backend:listDictionaries(true)
-                end
-                self._dictionary_scan_cache = nil
-                self._builtin_dict_names = nil
-                self.dict_mgr_page = 1
-                self:rebuildUI()
-            end,
-        }
-        row[#row + 1] = withIcon({
-            text = self:t("Guide"),
-            callback = function()
-                self:openDictGuide(true)
-            end,
-        }, "info")
         row[#row + 1] = withIcon({
             text = self:t("More"),
             callback = function()
@@ -5253,7 +5269,7 @@ function ZhDictWindow:onNextResult()
     elseif self.view_mode == "dict_mgr" then
         if self.dict_mgr_tab == "installed" then
             local dicts = self.backend and self.backend:listDictionaries(false) or {}
-            local per_page = self:dictManagerInstalledPerPage(Screen:getHeight() - Screen:scaleBySize(120))
+            local per_page = self:dictManagerInstalledPerPage()
             local total_pages = math.max(1, math.ceil(#dicts / per_page))
             if self.dict_mgr_page < total_pages then
                 self.dict_mgr_page = self.dict_mgr_page + 1
@@ -5262,7 +5278,7 @@ function ZhDictWindow:onNextResult()
         elseif self.dict_mgr_tab == "curated" and self.dict_mgr and self.dict_mgr.loadCuratedCatalog then
             local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
             local curated_items = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override) or {}
-            local per_page = self:dictManagerCuratedPerPage(Screen:getHeight() - Screen:scaleBySize(120))
+            local per_page = self:dictManagerCuratedPerPage()
             local total_pages = math.max(1, math.ceil(#curated_items / per_page))
             if (self.dict_mgr_curated_page or 1) < total_pages then
                 self.dict_mgr_curated_page = (self.dict_mgr_curated_page or 1) + 1
