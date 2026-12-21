@@ -2785,6 +2785,8 @@ describe("zhdict dictionary manager", function()
 
     it("shows 3-stage progress messages, live MB/% toasts, and handles cancel cleanly", function()
         local shown_widgets = {}
+        local shown_set = {}
+        local closed_widgets = {}
         local next_ticks = {}
         local scheduled_polls = {}
         local unscheduled_count = 0
@@ -2799,8 +2801,14 @@ describe("zhdict dictionary manager", function()
         local prev_notif = package.loaded["ui/widget/notification"]
 
         package.loaded["ui/uimanager"] = {
-            show = function(_, widget) shown_widgets[#shown_widgets + 1] = widget end,
-            close = function() end,
+            show = function(_, widget)
+                shown_widgets[#shown_widgets + 1] = widget
+                shown_set[widget] = true
+            end,
+            close = function(_, widget)
+                closed_widgets[#closed_widgets + 1] = widget
+            end,
+            forceRePaint = function() end,
             nextTick = function(_, fn) next_ticks[#next_ticks + 1] = fn end,
             scheduleIn = function(_, _, fn) scheduled_polls[#scheduled_polls + 1] = fn end,
             unschedule = function(_, _) unscheduled_count = unscheduled_count + 1 end,
@@ -2808,7 +2816,13 @@ describe("zhdict dictionary manager", function()
         }
         package.loaded["ui/network/manager"] = nil
         package.loaded["ui/widget/notification"] = {
-            notify = function(_, text) notifications[#notifications + 1] = text end,
+            SOURCE_ALWAYS_SHOW = 0x8000,
+            notify = function(_, text, source)
+                -- Match real KOReader Notification:notify behavior: nil source silently suppresses the toast!
+                assert.are.equal(0x8000, source, "Notification:notify must pass SOURCE_ALWAYS_SHOW")
+                notifications[#notifications + 1] = text
+                return true
+            end,
         }
 
         local cancel_stage1 = false
@@ -2816,6 +2830,11 @@ describe("zhdict dictionary manager", function()
         package.loaded["ui/trapper"] = {
             wrap = function(_, fn) fn() end,
             dismissableRunInSubprocess = function(_, fn, info_widget)
+                -- Match real KOReader Trapper behavior: a widget table must already be shown via UIManager:show!
+                if type(info_widget) == "table" then
+                    assert.is_true(shown_set[info_widget] == true,
+                        "InfoMessage passed to Trapper:dismissableRunInSubprocess must be shown via UIManager:show first")
+                end
                 stage_messages[#stage_messages + 1] = info_widget and info_widget.text or ""
                 if #stage_messages == 1 then
                     -- Simulate periodic UIManager timer ticks while Stage 1 downloads
