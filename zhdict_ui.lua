@@ -3289,17 +3289,19 @@ end
 function ZhDictWindow:dictManagerInstalledPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
-    local chrome_h = Screen:scaleBySize(248)
-    local slot_h = math.max(Screen:scaleBySize(108), Screen:scaleBySize(sizes.ui_px * 3 + 52))
-    return math.max(2, math.min(6, math.floor(math.max(slot_h * 2, screen_h - chrome_h) / slot_h)))
+    local chrome_h = Screen:scaleBySize(210)
+    local meta_px = math.max(14, sizes.banner_px - 2)
+    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 48)
+    return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
 function ZhDictWindow:dictManagerCuratedPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
-    local chrome_h = Screen:scaleBySize(296)
-    local slot_h = math.max(Screen:scaleBySize(112), Screen:scaleBySize(sizes.ui_px * 3 + 56))
-    return math.max(2, math.min(5, math.floor(math.max(slot_h * 2, screen_h - chrome_h) / slot_h)))
+    local chrome_h = Screen:scaleBySize(258)
+    local meta_px = math.max(13, sizes.banner_px - 2)
+    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 46)
+    return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
 function ZhDictWindow:buildDictManagerBody(content_w, body_h)
@@ -3662,23 +3664,28 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     self:rebuildUI()
                 end
 
-                local left_group = VerticalGroup:new{
-                    align = "left",
-                    TextBoxWidget:new{
-                        text = display_name,
-                        face = self:getUiFace(sizes.ui_px),
-                        bold = is_on,
-                        fgcolor = is_on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
-                        width = left_w,
-                        alignment = "left",
-                    },
-                    VerticalSpan:new{ width = Screen:scaleBySize(4) },
-                    TextBoxWidget:new{
-                        text = table.concat(meta_parts, " · "),
-                        face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-                        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
-                        width = left_w,
-                        alignment = "left",
+                local left_group = FrameContainer:new{
+                    width = left_w,
+                    bordersize = 0,
+                    padding = 0,
+                    margin = 0,
+                    background = Blitbuffer.COLOR_WHITE,
+                    VerticalGroup:new{
+                        align = "left",
+                        TextWidget:new{
+                            text = display_name,
+                            face = self:getUiFace(sizes.ui_px),
+                            bold = is_on,
+                            fgcolor = is_on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                            max_width = left_w,
+                        },
+                        VerticalSpan:new{ width = Screen:scaleBySize(4) },
+                        TextWidget:new{
+                            text = table.concat(meta_parts, " · "),
+                            face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                            max_width = left_w,
+                        },
                     },
                 }
                 local left_tap = TappableBox:new{
@@ -3715,13 +3722,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     radius = 12,
                     bordersize = 1,
                     color = is_on and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
-                    padding_top = 12,
-                    padding_bottom = 12,
+                    padding_top = 9,
+                    padding_bottom = 9,
                     padding_left = 14,
                     padding_right = 14,
                 })
                 items[#items + 1] = card
-                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(7) }
 
                 state_snapshot.installed_cards[#state_snapshot.installed_cards + 1] = {
                     dict_name = dict_name,
@@ -4115,23 +4122,28 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 end
 
                 local left_tap = TappableBox:new{
-                    VerticalGroup:new{
-                        align = "left",
-                        TextBoxWidget:new{
-                            text = title_line,
-                            face = self:getUiFace(sizes.ui_px),
-                            bold = true,
-                            fgcolor = Blitbuffer.COLOR_BLACK,
-                            width = left_w,
-                            alignment = "left",
-                        },
-                        VerticalSpan:new{ width = Screen:scaleBySize(3) },
-                        TextBoxWidget:new{
-                            text = table.concat(meta_parts, " · "),
-                            face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
-                            width = left_w,
-                            alignment = "left",
+                    FrameContainer:new{
+                        width = left_w,
+                        bordersize = 0,
+                        padding = 0,
+                        margin = 0,
+                        background = Blitbuffer.COLOR_WHITE,
+                        VerticalGroup:new{
+                            align = "left",
+                            TextWidget:new{
+                                text = title_line,
+                                face = self:getUiFace(sizes.ui_px),
+                                bold = true,
+                                fgcolor = Blitbuffer.COLOR_BLACK,
+                                max_width = left_w,
+                            },
+                            VerticalSpan:new{ width = Screen:scaleBySize(3) },
+                            TextWidget:new{
+                                text = table.concat(meta_parts, " · "),
+                                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                                max_width = left_w,
+                            },
                         },
                     },
                     on_tap = open_confirm,
@@ -4169,14 +4181,14 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         radius = 12,
                         bordersize = 1,
                         color = is_installed and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
-                        padding_top = 10,
-                        padding_bottom = 10,
+                        padding_top = 8,
+                        padding_bottom = 8,
                         padding_left = 14,
                         padding_right = 14,
                     }
                 )
                 items[#items + 1] = card
-                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
 
                 state_snapshot.curated_cards[#state_snapshot.curated_cards + 1] = {
                     name = item.name,

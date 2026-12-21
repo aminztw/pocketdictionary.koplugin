@@ -2659,7 +2659,7 @@ describe("zhdict dictionary manager", function()
 
             -- Step 6: Multi-page curated pagination stays strictly consistent across footer, body, and Next/Prev
             local many_catalog = {}
-            for idx = 1, 12 do
+            for idx = 1, 18 do
                 many_catalog[idx] = {
                     name = string.format("Dict-%02d", idx),
                     lang_in = "eng",
@@ -2671,7 +2671,8 @@ describe("zhdict dictionary manager", function()
             win.curated_catalog_override = many_catalog
             win:openCuratedDownloads("en", 1)
             local st_p1 = win.last_dict_mgr_state
-            assert.is_true(st_p1.curated_total_pages >= 3, "12 dicts must span multiple pages")
+            assert.is_true(#st_p1.curated_cards >= 5, "should fit at least 5 uniform curated cards per page")
+            assert.is_true(st_p1.curated_total_pages >= 3, "18 dicts must span at least 3 pages")
             assert.are.equal(1, st_p1.curated_page)
             local p1_first = st_p1.curated_cards[1].name
             local f_p1 = win.last_footer_buttons[1]
