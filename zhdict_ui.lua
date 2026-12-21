@@ -890,6 +890,7 @@ function ZhDictWindow:openDictQuickSwitch()
         },
     }
 
+    applyButtonStyle(rows, btn_fs, self:getUiFaceName())
     dlg = ButtonDialog:new{
         title = self:t("Choose a dictionary"),
         buttons = rows,
@@ -2203,6 +2204,7 @@ function ZhDictWindow:openLanguagePicker()
             end,
         },
     }
+    applyButtonStyle(rows, btn_fs, self:getUiFaceName())
     picker = ButtonDialog:new{
         title = self:t("UI language"),
         buttons = rows,
@@ -2832,18 +2834,30 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         items[#items + 1] = search_pill
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
 
-        local dict_switch = Button:new{
-            text = string.format(self:t("%s: %s"), self:t("Current"), self:activeDictLabel()) .. " ▾",
-            text_font_face = ui_face_name,
-            text_font_size = sizes.banner_px,
-            bordersize = 0,
-            padding_v = Screen:scaleBySize(6),
-            padding_h = Screen:scaleBySize(12),
+        local dict_switch = FrameContainer:new{
+            radius = Screen:scaleBySize(16),
+            bordersize = Screen:scaleBySize(1),
+            color = Blitbuffer.COLOR_LIGHT_GRAY,
+            background = Blitbuffer.COLOR_WHITE,
+            padding_top = Screen:scaleBySize(1),
+            padding_bottom = Screen:scaleBySize(1),
+            padding_left = Screen:scaleBySize(6),
+            padding_right = Screen:scaleBySize(6),
             margin = 0,
-            show_parent = self,
-            callback = function()
-                self:openDictQuickSwitch()
-            end,
+            Button:new{
+                text = string.format(self:t("%s: %s"), self:t("Current"), self:activeDictLabel()) .. " ▾",
+                text_font_face = ui_face_name,
+                text_font_size = sizes.banner_px,
+                max_width = math.max(80, inner_w - Screen:scaleBySize(24)),
+                bordersize = 0,
+                padding_v = Screen:scaleBySize(6),
+                padding_h = Screen:scaleBySize(10),
+                margin = 0,
+                show_parent = self,
+                callback = function()
+                    self:openDictQuickSwitch()
+                end,
+            },
         }
         items[#items + 1] = dict_switch
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(20) }
@@ -4893,7 +4907,7 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
         padding_right = outer_pad,
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
-        makeCard(table_widget, card_w, { radius = 0, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
+        makeCard(table_widget, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
     }
     return FrameContainer:new{
         width = content_w,
@@ -4945,7 +4959,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
                 self:rebuildUI()
             end,
         }, math.min(inner_w, Screen:scaleBySize(220)), {
-            radius = 0,
+            radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_DARK_GRAY,
             padding = 0,
@@ -4960,7 +4974,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         }
         return CenterContainer:new{
             dimen = Geom:new{ w = content_w, h = body_h },
-            makeCard(card_content, card_w, { radius = 0, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }),
+            makeCard(card_content, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }),
         }
     end
 
@@ -5024,7 +5038,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         padding_right = outer_pad,
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
-        makeCard(table_widget, card_w, { radius = 0, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
+        makeCard(table_widget, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
     }
     return FrameContainer:new{
         width = content_w,
@@ -5462,73 +5476,118 @@ end
 
 function ZhDictWindow:openOverflowMenu()
     self:closeInlineKeyboard()
+    local sizes = self:getFontSizes()
+    local ui_face_name = self:getUiFaceName()
+    local menu_fs = math.min(sizes.ui_px, 21)
+    local menu_rows = {}
+    local icon_names = {}
     local menu
+
+    if self.view_mode ~= "dict_mgr" then
+        menu_rows[#menu_rows + 1] = {
+            {
+                id = "manage_dictionaries",
+                align = "left",
+                text = self:t("Manage all dicts"),
+                callback = function()
+                    UIManager:close(menu)
+                    self:openDictionaryPicker()
+                end,
+            },
+        }
+        icon_names.manage_dictionaries = "appbar.filebrowser"
+    end
+
+    if self.view_mode ~= "settings" then
+        menu_rows[#menu_rows + 1] = {
+            {
+                id = "settings",
+                align = "left",
+                text = self:t("Settings"),
+                callback = function()
+                    UIManager:close(menu)
+                    self:openSettingsMenu()
+                end,
+            },
+        }
+        icon_names.settings = "appbar.settings"
+    end
+
+    if self.view_mode ~= "home" and self.view_mode ~= "guide"
+        and self.view_mode ~= "dict_mgr" and self.view_mode ~= "settings" then
+        menu_rows[#menu_rows + 1] = {
+            {
+                id = "guide",
+                align = "left",
+                text = self:t("Guide"),
+                callback = function()
+                    UIManager:close(menu)
+                    self:openDictGuide()
+                end,
+            },
+        }
+        icon_names.guide = "info"
+    end
+
+    menu_rows[#menu_rows + 1] = {
+        {
+            id = "exit",
+            align = "left",
+            text = self:t("Exit Pocket Dictionary"),
+            callback = function()
+                UIManager:close(menu)
+                self:closeWindow()
+            end,
+        },
+    }
+    icon_names.exit = "close"
+
+    applyButtonStyle(menu_rows, menu_fs, ui_face_name)
+
+    local menu_w = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 0.54)
     menu = ButtonDialog:new{
-        width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 0.48),
+        width = menu_w,
         anchor = function()
             return Geom:new{
                 x = Screen:getWidth() - Screen:scaleBySize(58),
-                y = Screen:scaleBySize(2),
+                y = Screen:scaleBySize(4),
                 w = Screen:scaleBySize(48),
                 h = Screen:scaleBySize(48),
             }, true
         end,
-        buttons = {
-            {
-                {
-                    id = "manage_dictionaries",
-                    align = "left",
-                    text = self:t("Manage all dicts"),
-                    callback = function()
-                        UIManager:close(menu)
-                        self:openDictionaryPicker()
-                    end,
-                },
-            },
-            {
-                {
-                    id = "settings",
-                    align = "left",
-                    text = self:t("Settings"),
-                    callback = function()
-                        UIManager:close(menu)
-                        self:openSettingsMenu()
-                    end,
-                },
-            },
-            {
-                {
-                    id = "exit",
-                    align = "left",
-                    text = self:t("Exit Pocket Dictionary"),
-                    callback = function()
-                        UIManager:close(menu)
-                        self:closeWindow()
-                    end,
-                },
-            },
-        },
+        buttons = menu_rows,
     }
     if menu.buttontable and menu.buttontable.getButtonById then
-        local icon_names = {
-            manage_dictionaries = "appbar.menu",
-            settings = "appbar.settings",
-            exit = "close",
-        }
+        local icon_w = Screen:scaleBySize(22)
+        local gap_w = Screen:scaleBySize(12)
         for button_id, icon_name in pairs(icon_names) do
             local button = menu.buttontable:getButtonById(button_id)
             if button and button.label_container and button.label_widget then
                 local icon = IconWidget:new{
                     icon = icon_name,
-                    width = Screen:scaleBySize(22),
-                    height = Screen:scaleBySize(22),
+                    width = icon_w,
+                    height = icon_w,
                     alpha = true,
                 }
+                local available = (button.label_container.dimen and button.label_container.dimen.w)
+                    and math.max(1, button.label_container.dimen.w - icon_w - gap_w)
+                    or math.max(1, menu_w - Screen:scaleBySize(40) - icon_w - gap_w)
+                local face = Font:getFace(button.text_font_face or ui_face_name or "cfont",
+                    button.text_font_size or menu_fs)
+                local resized = TextWidget:new{
+                    text = button.text or "",
+                    face = face,
+                    max_width = available,
+                }
+                if button.label_widget.free then
+                    pcall(function() button.label_widget:free(true) end)
+                end
+                button.label_widget = resized
                 button.label_container[1] = HorizontalGroup:new{
                     align = "center",
                     icon,
-                    HorizontalSpan:new{ width = Screen:scaleBySize(10) },
-                    button.label_widget,
+                    HorizontalSpan:new{ width = gap_w },
+                    resized,
                 }
             end
         end
@@ -5564,7 +5623,7 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
                 end,
             }
             right_widgets[#right_widgets + 1] = makeCard(back_btn, icon_btn_w, {
-                radius = 0,
+                radius = 12,
                 bordersize = 1,
                 color = Blitbuffer.COLOR_DARK_GRAY,
                 padding = 0,
@@ -5596,7 +5655,7 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
                 end,
             }
             right_widgets[#right_widgets + 1] = makeCard(fav_btn, icon_btn_w, {
-                radius = 0,
+                radius = 12,
                 bordersize = 1,
                 color = saved and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
                 padding = 0,
@@ -5640,7 +5699,7 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
             end,
         }
         right_widgets[#right_widgets + 1] = makeCard(pill_btn, pill_w, {
-            radius = 0,
+            radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_DARK_GRAY,
             padding = 0,
@@ -5698,7 +5757,9 @@ function ZhDictWindow:rebuildUI()
     local is_dict_mgr = (self.view_mode == "dict_mgr")
     local is_settings = (self.view_mode == "settings")
     local is_guide = (self.view_mode == "guide")
-    local is_utility_page = is_dict_mgr or is_settings or is_guide
+    local is_history = (self.view_mode == "history")
+    local is_favorites = (self.view_mode == "favorites")
+    local is_utility_page = is_dict_mgr or is_settings or is_guide or is_history or is_favorites
     self.search_bar_shown = (not is_home) and (not is_utility_page)
 
     local title_bar
@@ -5729,6 +5790,18 @@ function ZhDictWindow:rebuildUI()
             util_title = self:t("Settings")
             util_back_cb = function()
                 self.view_mode = self.settings_return_view or "home"
+                self:rebuildUI()
+            end
+        elseif is_history then
+            util_title = self:t("Recent lookups")
+            util_back_cb = function()
+                self.view_mode = (self.current_query and "result") or "home"
+                self:rebuildUI()
+            end
+        elseif is_favorites then
+            util_title = self:t("Favorites")
+            util_back_cb = function()
+                self.view_mode = (self.current_query and "result") or "home"
                 self:rebuildUI()
             end
         else
