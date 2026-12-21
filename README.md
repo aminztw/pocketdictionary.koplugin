@@ -26,8 +26,8 @@
 
 安裝外掛後，不需另外下載大型壓縮檔：
 
-1. 開啟外掛後，直接點擊首頁的 **「下載官方中文辭典」**（或進入 **管理字典 → 下載字典 → 中文辭典**）。
-2. 在連接 Wi-Fi 的狀態下，依需求一鍵下載教育部《重編國語辭典修訂本（萌典）》、《國語辭典簡編本》、《教育部成語典》或《國語小字典》。
+1. 開啟外掛後，直接點擊首頁的 **「下載官方中文辭典」**（或進入 **管理字典 → 下載中文**）。
+2. 在連接 Wi-Fi 的狀態下，依需求一鍵下載教育部《重編國語辭典修訂本（萌典）》、《國語辭典簡編本》、《教育部成語典》或《國語小字典》；下載過程會顯示 3 階段進度與即時下載百分比（點擊畫面可隨時取消），並自動進行 SHA-256 檔案驗證與安裝。
 3. 下載完成後即可**完全離線使用**，日後隨時可點擊 **「檢查更新」** 取得新版字典，不必重新安裝外掛。
 
 > 如需透過 USB 手動離線複製字典，也可以前往 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 下載各字典 ZIP 檔，解壓縮後將字典資料夾複製到設備的 `koreader/data/dict/` 目錄。
@@ -71,10 +71,11 @@
 
 ### 新增其他字典
 
-外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在 **「管理字典 → 下載字典」**：
+外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在全螢幕卡片式的 **「管理字典」** 切換上方分頁：
 
-- **中文辭典**：可直接線上下載教育部官方四部辭典，並透過 **「檢查更新」** 維持最新資料。
-- **多語辭典**：可依語言分類挑選 KOReader 精選外部字典。
+- **已安裝**：一眼檢視並單鍵啟用／暫停各本字典，多本字典自動分頁顯示。
+- **下載中文**：可直接線上下載教育部官方四部辭典，含即時下載進度、SHA-256 驗證與 **「檢查更新」**。
+- **下載多語**：精選自 KOReader 官方目錄，支援語言分類篩選、即時下載進度與自動解壓安裝。
 
 也可以透過 USB 手動將 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 的獨立字典包，或任何含 `.ifo`、`.idx`、`.dict.dz` 的 StarDict 字典資料夾放到：
 
@@ -85,15 +86,15 @@
 
 ### 調整閱讀體驗
 
-點右上角 `…` → **設定**，可以調整：
+點右上角選單 → **設定**，全螢幕分為 **「外觀與語言」** 與 **「中文查詞」** 兩個分頁，可以調整：
 
-- 釋義字級與介面字級
-- 介面字體與釋義字體
-- 介面語言
-- 繁簡查詢方式
+- 釋義字級（預設四檔＋±2 微調）與介面字級
+- 介面字體與釋義字體（並提供一鍵恢復預設字體）
+- 介面語言（繁體中文／簡體中文／English／日本語／한국어）
+- 繁簡查詢方向、異體字、兒化音與釋義顯示繁簡
 - 字典、歷史紀錄與收藏
 
-使用上遇到問題，首頁底部的 **「使用說明」** 提供 5 種語言的完整操作教學。
+使用上遇到問題，首頁底部的 **「說明」** 提供 5 種語言的分頁式操作教學。
 
 ## 適用裝置
 
@@ -135,4 +136,4 @@
 
 Built for distraction-free reading on Kindle, Kobo, Android, and other KOReader devices, it gives you a full-screen dictionary with fast exact-first search, multiple StarDict dictionaries, recent searches, favorites, cross-reference navigation, adjustable fonts, and a clean, multilingual interface.
 
-Built-in dictionaries can be copied into KOReader's personal dictionary library and managed independently—enable only the dictionaries you need, disable the rest, or keep all of them available for different languages and subjects. It works without a network and adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.
+On-demand official MOE Chinese dictionaries and curated KOReader multilingual dictionaries can be downloaded directly inside **Manage dictionaries** with live download progress, tap-to-cancel, SHA-256 verification (for MOE packages), and automatic rescanning—then used completely offline. It adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.

@@ -55,29 +55,44 @@ changing UI, dictionary data, packaging, or licenses.
 9. Footer navigation is a real `BottomContainer` inside an `OverlapGroup`;
    keep separator and footer in the same docked group.
 10. For icon + text buttons, use KOReader SVG icons and account for icon width
-    when sizing/truncating text. Do not use Unicode symbols as icon substitutes.
-11. TextViewer guide opened from Dictionary Management must return to the
-    picker; home/settings guide entry uses Close.
+    when sizing/truncating text. Do not use Unicode symbols or non-BMP emojis
+    (e.g. `🔍`) as icon substitutes—Kindle fonts render non-BMP emojis as tofu.
+11. Full-screen Guide view opened from Dictionary Management must return to
+    the manager; home/settings entry returns to its previous view.
+12. `Trapper:dismissableRunInSubprocess(fn, widget)` expects a widget table to
+    be shown first via `UIManager:show(widget)` (and closed after clearing
+    `widget.dismiss_callback = nil`), and returns a single serialized payload
+    (wrap return tuples in a plain Lua table).
+13. `Notification:notify(text, Notification.SOURCE_ALWAYS_SHOW, true)` must
+    pass `SOURCE_ALWAYS_SHOW` (`0x8000`) or KOReader silently suppresses it.
+14. Performance invariants: `SdcvBackend:listDictionaries()` scans local `.ifo`
+    files via `lfs` directly (skipping `sdcv --list-dicts` when found),
+    single-dictionary lookups route `--data-dir` to the dictionary's leaf
+    folder (`dict_subdirs`), and `getScannedDicts()`, `loadCuratedCatalog()`,
+    and `getValidatedFontPath()` remain cached.
 
-## Dictionary UI model
+## Dictionary, Settings, and Guide UI model
 
-The primary picker intentionally stays simple:
+Management, Settings, and Guide share a cohesive full-screen card UI with
+segmented top tabs (`radius = 12` outer cards, inset rounded segmented pills,
+and high-contrast e-ink muted text `COLOR_TEXT_MUTED`):
 
-- installed dictionary name
-- In use / Paused
-- Download dictionaries
-- Guide
-- More
+- **Manage Dictionaries (`view_mode == "dict_mgr"`)**: 3 tabs — **Installed**
+  (with one-tap In use / Paused status pill, pagination, and More menu for
+  Rescan / Enable all / Data & license / Delete), **Chinese (MOE)** (3-stage
+  download with live MB/% toast, SHA-256 verification, atomic install, and
+  Check for updates), and **Multilingual** (curated KOReader catalog with
+  language filters and 2-stage download with live MB/% toast and auto-rescan).
+  Tab order and default filter adapt to the active UI locale.
+- **Settings (`view_mode == "settings"`)**: 2 tabs — **Appearance & language**
+  (font size presets, ±2 body stepper, UI/body fonts + inline reset, UI
+  language) and **Chinese lookup** (direction, variants, erhua, display script).
+- **Guide (`view_mode == "guide"`)**: 3 concise card tabs across all 5 locales.
 
 Detailed metadata and built-in copy/remove/delete actions belong in the
-per-dictionary details dialog. Rescan, enable-all, and external deletion belong
-in More.
-
-Data and license information belongs in the read-only “Data and license”
-page opened from More. It must not be added to the primary picker or the
-GPL software-license block.
-
-Do not put technical fields or long file metadata back into the primary list.
+per-dictionary details dialog. Data and license information belongs in the
+read-only “Data and license” page opened from More and must remain separate
+from the GPL software-license block.
 
 ## MOE dictionary data
 
