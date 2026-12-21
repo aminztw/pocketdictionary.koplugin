@@ -26,6 +26,9 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 
 local Screen = Device.screen
+local COLOR_TEXT_MUTED = Blitbuffer.COLOR_GRAY_2
+    or Blitbuffer.COLOR_GRAY_3
+    or Blitbuffer.COLOR_DARK_GRAY
 local function isAndroidDevice()
     return Device.isAndroid and Device:isAndroid()
 end
@@ -2498,7 +2501,7 @@ function ZhDictWindow:buildSectionHeader(content_w, title_text, subtitle_text)
     local sub_box = TextBoxWidget:new{
         text = subtitle_text,
         face = self:getUiFace(sizes.banner_px),
-        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+        fgcolor = COLOR_TEXT_MUTED,
         width = inner_w,
         alignment = "left",
     }
@@ -2667,7 +2670,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         local empty_msg = TextBoxWidget:new{
             text = empty_text,
             face = self:getUiFace(sizes.banner_px),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             width = inner_w,
             alignment = "center",
         }
@@ -2740,7 +2743,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 and self:t("Free MOE dictionaries · works offline after download")
                 or self:t("Free StarDict dictionaries · works offline after download"),
             face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             width = inner_w,
             alignment = "center",
         }
@@ -2837,7 +2840,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         local dict_switch = FrameContainer:new{
             radius = Screen:scaleBySize(16),
             bordersize = Screen:scaleBySize(1),
-            color = Blitbuffer.COLOR_LIGHT_GRAY,
+            color = Blitbuffer.COLOR_GRAY,
             background = Blitbuffer.COLOR_WHITE,
             padding_top = Screen:scaleBySize(1),
             padding_bottom = Screen:scaleBySize(1),
@@ -2882,7 +2885,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         local caption_widget = TextBoxWidget:new{
             text = chip_caption,
             face = self:getUiFace(math.max(14, sizes.banner_px - 1)),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             width = inner_w,
             alignment = "center",
         }
@@ -3271,7 +3274,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             text_nodes[#text_nodes + 1] = TextWidget:new{
                 text = sub_text,
                 face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 max_width = left_w,
             }
         end
@@ -3392,7 +3395,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             TextWidget:new{
                 text = self:t("Tap the size to reset to preset"),
                 face = self:getUiFace(math.max(12, sizes.banner_px - 3)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 max_width = card_inner_w,
             },
         }
@@ -3528,7 +3531,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         items[#items + 1] = TextWidget:new{
             text = self:t("Chinese-only options; other languages are unchanged"),
             face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             max_width = inner_w,
         }
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
@@ -3567,7 +3570,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             TextBoxWidget:new{
                 text = self:t("Examples: 图书馆 can also find 圖書館"),
                 face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 width = card_inner_w,
                 alignment = "left",
             },
@@ -3679,7 +3682,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             TextBoxWidget:new{
                 text = self:t("Display only: does not change dictionary matching"),
                 face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 width = card_inner_w,
                 alignment = "left",
             },
@@ -3823,7 +3826,7 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
             TextBoxWidget:new{
                 text = def.body,
                 face = self:getUiFace(body_fs),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 width = card_inner_w,
                 alignment = "left",
             },
@@ -4097,7 +4100,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 TextBoxWidget:new{
                     text = self:t("Download free MOE Chinese dictionaries or other languages to search completely offline."),
                     face = self:getUiFace(math.max(15, sizes.banner_px - 1)),
-                    fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                    fgcolor = COLOR_TEXT_MUTED,
                     width = card_inner_w,
                     alignment = "center",
                 },
@@ -4126,7 +4129,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             items[#items + 1] = TextBoxWidget:new{
                 text = helper_text,
                 face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 width = inner_w,
                 alignment = "left",
             }
@@ -4189,14 +4192,14 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                             text = display_name,
                             face = self:getUiFace(sizes.ui_px),
                             bold = is_on,
-                            fgcolor = is_on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                            fgcolor = is_on and Blitbuffer.COLOR_BLACK or COLOR_TEXT_MUTED,
                             max_width = left_w,
                         },
                         VerticalSpan:new{ width = Screen:scaleBySize(4) },
                         TextWidget:new{
                             text = table.concat(meta_parts, " · "),
                             face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-                            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                            fgcolor = COLOR_TEXT_MUTED,
                             max_width = left_w,
                         },
                     },
@@ -4303,7 +4306,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         items[#items + 1] = TextBoxWidget:new{
             text = self:t("Free MOE dictionaries · works offline after download"),
             face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             width = inner_w,
             alignment = "left",
         }
@@ -4348,7 +4351,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 TextBoxWidget:new{
                     text = msg,
                     face = self:getUiFace(sizes.ui_px),
-                    fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                    fgcolor = COLOR_TEXT_MUTED,
                     width = card_inner_w,
                     alignment = "center",
                 },
@@ -4416,7 +4419,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     text_nodes[#text_nodes + 1] = TextBoxWidget:new{
                         text = summary,
                         face = self:getUiFace(math.max(14, sizes.banner_px - 1)),
-                        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                        fgcolor = COLOR_TEXT_MUTED,
                         width = left_w,
                         alignment = "left",
                     }
@@ -4426,7 +4429,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     text_nodes[#text_nodes + 1] = TextBoxWidget:new{
                         text = table.concat(meta_parts, " · "),
                         face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                        fgcolor = COLOR_TEXT_MUTED,
                         width = left_w,
                         alignment = "left",
                     }
@@ -4562,7 +4565,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 TextBoxWidget:new{
                     text = empty_msg,
                     face = self:getUiFace(sizes.ui_px),
-                    fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                    fgcolor = COLOR_TEXT_MUTED,
                     width = card_inner_w,
                     alignment = "center",
                 },
@@ -4584,7 +4587,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             items[#items + 1] = TextWidget:new{
                 text = helper_line,
                 face = self:getUiFace(math.max(13, sizes.banner_px - 3)),
-                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = COLOR_TEXT_MUTED,
                 max_width = inner_w,
             }
             items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
@@ -4650,7 +4653,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                             TextWidget:new{
                                 text = table.concat(meta_parts, " · "),
                                 face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                                fgcolor = COLOR_TEXT_MUTED,
                                 max_width = left_w,
                             },
                         },
@@ -4879,7 +4882,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         local tip = TextBoxWidget:new{
             text = self:t("Tips: tap underlined words in definitions to jump, or long-press ★ to open Favorites."),
             face = self:getUiFace(math.max(14, sizes.banner_px - 1)),
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = COLOR_TEXT_MUTED,
             width = inner_w,
             alignment = "center",
         }
