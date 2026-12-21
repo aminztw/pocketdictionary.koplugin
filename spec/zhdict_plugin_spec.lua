@@ -1701,26 +1701,49 @@ describe("zhdict standalone plugin", function()
         mgr_opts.catalog_aliases = mgr_opts.catalog_aliases or {}
 
         win:openDictionaryPicker()
-        local dlg = shown_widgets[#shown_widgets]
-        -- Simple list first; details and advanced actions are one level deeper.
-        assert(dlg.buttons[2][1].text:find("內建", 1, true), "built-in dict must display built-in badge")
-        assert(dlg.buttons[3][1].text:find("KOReader", 1, true), "external dict must display KOReader badge")
-        assert.are.equal(dlg.buttons[2][1].callback, dlg.buttons[2][1].hold_callback,
+        assert.are.equal("dict_mgr", win.view_mode, "dictionary manager must open full-screen view")
+        local mgr_state = win.last_dict_mgr_state
+        assert(mgr_state ~= nil and #mgr_state.installed_cards == 2)
+        -- Simple cards first; details and advanced actions are one level deeper.
+        assert(mgr_state.installed_cards[1].meta:find("內建", 1, true), "built-in dict must display built-in badge")
+        assert(mgr_state.installed_cards[2].meta:find("KOReader", 1, true), "external dict must display KOReader badge")
+        assert.are.equal(mgr_state.installed_cards[1].tap_callback, mgr_state.installed_cards[1].hold_callback,
             "dictionary long-press must open the same details as a tap")
-        dlg.buttons[3][1].hold_callback()
+
+        -- One-tap status toggle pill toggles paused/in-use without opening a dialog
+        mgr_state.installed_cards[2].toggle_callback()
+        assert.is_true(mgr_opts.disabled_dicts["CC-CEDICT"])
+        mgr_state = win.last_dict_mgr_state
+        assert.is_false(mgr_state.installed_cards[2].is_on)
+        mgr_state.installed_cards[2].toggle_callback()
+        assert.is_nil(mgr_opts.disabled_dicts["CC-CEDICT"])
+        mgr_state = win.last_dict_mgr_state
+        assert.is_true(mgr_state.installed_cards[2].is_on)
+
+        mgr_state.installed_cards[2].hold_callback()
         local held_detail = shown_widgets[#shown_widgets]
         assert.is_nil(deleted_entry, "holding an external dictionary must not delete it")
         assert.are.equal("刪除外部字典", held_detail.buttons[3][1].text)
-        assert.are.equal("── 新增字典 ──", dlg.buttons[4][1].text)
-        assert.are.equal("下載字典", dlg.buttons[5][1].text)
+        assert.are.equal("下載字典", mgr_state.tabs.official.text)
 
         win:rememberCatalogAlias({ name = "CC-CEDICT", url = "https://example/dict/cedict.zip" })
         assert.are.equal("CC-CEDICT", mgr_opts.catalog_aliases.cedict)
-        assert.are.equal("更多", dlg.buttons[7][1].text)
+
+        -- Footer has Refresh, Guide, More, Home
+        local footer_row = win.last_footer_buttons and win.last_footer_buttons[1]
+        assert(footer_row ~= nil and #footer_row >= 4)
+        local more_footer_btn = nil
+        for i = 1, #footer_row do
+            if footer_row[i].text == "更多" then
+                more_footer_btn = footer_row[i]
+                break
+            end
+        end
+        assert(more_footer_btn ~= nil, "dict manager footer must include More")
 
         -- Advanced More menu contains rescan, enable-all, and delete.
         deleted_entry = nil
-        dlg.buttons[7][1].callback()
+        more_footer_btn.callback()
         local more_menu = shown_widgets[#shown_widgets]
         assert.are.equal("重新掃描字典", more_menu.buttons[1][1].text)
         assert.are.equal("全部啟用", more_menu.buttons[2][1].text)
@@ -1736,7 +1759,7 @@ describe("zhdict standalone plugin", function()
         assert.are.equal(ext_entry, deleted_entry)
 
         -- Built-in detail page contains copy action.
-        dlg.buttons[2][1].callback()
+        win.last_dict_mgr_state.installed_cards[1].tap_callback()
         local builtin_detail = shown_widgets[#shown_widgets]
         assert.are.equal("加入 KOReader", builtin_detail.buttons[3][1].text)
         builtin_detail.buttons[3][1].callback()
@@ -1744,13 +1767,10 @@ describe("zhdict standalone plugin", function()
         assert.are.equal("confirmbox", confirm_copy._kind)
         confirm_copy.ok_callback()
         assert.is_true(copied)
-        local after_copy_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal("下載字典", after_copy_dlg.buttons[5][1].text)
-        assert.are.equal("說明", after_copy_dlg.buttons[6][1].text)
-        assert.are.equal("更多", after_copy_dlg.buttons[7][1].text)
+        assert.are.equal("dict_mgr", win.view_mode)
 
         -- Curated dictionary downloader filters unrelated languages and invokes KOReader downloader
-        after_copy_dlg.buttons[5][1].callback()
+        win.last_dict_mgr_state.tabs.official.callback()
         local curated_dlg = shown_widgets[#shown_widgets]
         assert.are.equal(4, #curated_dlg.buttons[1], "curated dialog should have 4 filter tabs")
         -- Should keep 4 entries (CC-CEDICT, Eng-Zho Wikt, WordNet, JMdict), dropping Afrikaans & German-French
@@ -1794,7 +1814,7 @@ describe("zhdict standalone plugin", function()
         local return_viewer = shown_widgets[#shown_widgets]
         assert.are.equal(l10n_fn("Back"), return_viewer.buttons_table[1][1].text)
         return_viewer.buttons_table[1][1].callback()
-        assert.are.equal(l10n_fn("Dictionaries"), shown_widgets[#shown_widgets].title)
+        assert.are.equal("dict_mgr", win.view_mode, "Back from guide must return to dictionary manager")
         fake_store.zhdict_ui_lang = nil
     end)
 end)
@@ -2521,31 +2541,33 @@ describe("zhdict dictionary manager", function()
                 l10n = l10n_fn,
             }
 
-            -- Step 1: Open official downloads while offline -> friendly Retry dialog
+            -- Step 1: Open official downloads while offline -> full-screen official tab with Retry card
             win:openOfficialDownloads({ from_empty_home = true })
+            assert.are.equal("dict_mgr", win.view_mode)
+            assert.are.equal("official", win.dict_mgr_tab)
             assert.are.equal(1, #next_ticks)
             next_ticks[1]()
             next_ticks = {}
 
-            local offline_dlg = shown_widgets[#shown_widgets]
-            assert.are.equal(l10n_fn("Download Dictionaries"), offline_dlg.title)
-            assert.are.equal(l10n_fn("Retry"), offline_dlg.buttons[3][1].text)
+            local offline_state = win.last_dict_mgr_state
+            assert(offline_state ~= nil and offline_state.tab == "official")
+            assert(type(offline_state.retry_callback) == "function", "offline card must expose Retry action")
 
-            -- Step 2: Retry once online -> shows Chinese Dictionaries tab with recommended entry
+            -- Step 2: Retry once online -> shows official dictionary card with star & Download pill
             should_fail_fetch = false
-            offline_dlg.buttons[3][1].callback()
+            offline_state.retry_callback()
             assert.are.equal(1, #next_ticks)
             next_ticks[1]()
             next_ticks = {}
 
-            local list_dlg = shown_widgets[#shown_widgets]
-            assert.are.equal(l10n_fn("Download Dictionaries"), list_dlg.title)
-            assert(list_dlg.buttons[1][1].text:find(l10n_fn("Chinese Dictionaries"), 1, true))
-            assert(list_dlg.buttons[2][1].text:find("★ 教育部重編國語辭典修訂本", 1, true))
-            assert(list_dlg.buttons[2][1].text:find("[" .. l10n_fn("Download") .. "]", 1, true))
+            local list_state = win.last_dict_mgr_state
+            assert.are.equal("official", list_state.tab)
+            assert.are.equal(1, #list_state.official_cards)
+            assert(list_state.official_cards[1].title:find("★ 教育部重編國語辭典修訂本", 1, true))
+            assert.are.equal(l10n_fn("Download"), list_state.official_cards[1].pill_text)
 
-            -- Step 3: Tap dictionary -> ConfirmBox -> Download -> auto-rescan -> completion ConfirmBox
-            list_dlg.buttons[2][1].callback()
+            -- Step 3: Tap dictionary card -> ConfirmBox -> Download -> auto-rescan -> completion ConfirmBox
+            list_state.official_cards[1].callback()
             local confirm_dlg = shown_widgets[#shown_widgets]
             assert.are.equal("confirmbox", confirm_dlg._kind)
             assert(confirm_dlg.text:find("CC BY-ND 3.0 TW", 1, true))
@@ -2577,10 +2599,10 @@ describe("zhdict dictionary manager", function()
             assert.are.equal(1, #next_ticks)
             next_ticks[1]()
             next_ticks = {}
-            local trap_list_dlg = shown_widgets[#shown_widgets]
-            assert.are.equal(l10n_fn("Download Dictionaries"), trap_list_dlg.title)
-            assert(trap_list_dlg.buttons[2][1].text:find("★ 教育部重編國語辭典修訂本", 1, true))
-            trap_list_dlg.buttons[2][1].callback()
+            local trap_state = win.last_dict_mgr_state
+            assert.are.equal("official", trap_state.tab)
+            assert(trap_state.official_cards[1].title:find("★ 教育部重編國語辭典修訂本", 1, true))
+            trap_state.official_cards[1].callback()
             local trap_confirm = shown_widgets[#shown_widgets]
             trap_confirm.ok_callback()
             assert.are.equal(1, #next_ticks)
