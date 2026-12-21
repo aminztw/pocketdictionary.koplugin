@@ -356,27 +356,41 @@ function DictMgr:copiedMoedictDir()
     if not self.koreader_dict_dir then
         return nil
     end
-
-    function DictMgr:copiedBundledDir(entry)
-        if not self.koreader_dict_dir or type(entry) ~= "table"
-            or type(entry.dir) ~= "string" then
-            return nil
-        end
-        local folder = entry.dir:match("([^/]+)$")
-        if not folder then
-            return nil
-        end
-        return self.koreader_dict_dir .. "/zhdict_" .. folder
-    end
-
-    function DictMgr:hasCopiedBundled(entry)
-        local dir = self:copiedBundledDir(entry)
-        if not dir or type(entry.stem) ~= "string" then
-            return false
-        end
-        return fileExists(dir .. "/" .. entry.stem .. ".ifo")
-    end
     return self.koreader_dict_dir .. "/" .. DictMgr.COPIED_MOEDICT_SUBDIR
+end
+
+function DictMgr:copiedBundledDir(entry)
+    if not self.koreader_dict_dir or type(entry) ~= "table"
+        or type(entry.dir) ~= "string" then
+        return nil
+    end
+    local folder = entry.dir:match("([^/]+)$")
+    if not folder then
+        return nil
+    end
+    return self.koreader_dict_dir .. "/zhdict_" .. folder
+end
+
+function DictMgr:hasCopiedBundled(entry)
+    local dir = self:copiedBundledDir(entry)
+    if not dir or type(entry.stem) ~= "string" then
+        return false
+    end
+    return fileExists(dir .. "/" .. entry.stem .. ".ifo")
+end
+
+function DictMgr:bundledSourceFolderFromCopiedDir(dir)
+    local norm = normalizePath(dir)
+    local root = normalizePath(self.koreader_dict_dir)
+    if not norm or not root or not isInsideDir(norm, root) then
+        return nil
+    end
+    local folder = norm:match("/zhdict_([^/]+)$")
+    if not folder or not self.bundled_dir then
+        return nil
+    end
+    local source = self.bundled_dir .. "/" .. folder
+    return isDirectory(source, self.lfs) and folder or nil
 end
 
 function DictMgr:parseIfoBookname(ifo_path, fallback_stem)
@@ -505,20 +519,6 @@ function DictMgr:scanRoot(root_dir, is_builtin, out, seen_ifo)
                         else
                             source = "koreader"
                         end
-
-                        function DictMgr:bundledSourceFolderFromCopiedDir(dir)
-                            local norm = normalizePath(dir)
-                            local root = normalizePath(self.koreader_dict_dir)
-                            if not norm or not root or not isInsideDir(norm, root) then
-                                return nil
-                            end
-                            local folder = norm:match("/zhdict_([^/]+)$")
-                            if not folder or not self.bundled_dir then
-                                return nil
-                            end
-                            local source = self.bundled_dir .. "/" .. folder
-                            return isDirectory(source, self.lfs) and folder or nil
-                        end
                         out[#out + 1] = {
                             name = self:parseIfoBookname(canon, stem),
                             stem = stem,
@@ -593,45 +593,45 @@ function DictMgr:scan()
     return results
 end
 
+function DictMgr:copyBundledDictionary(entry)
+    if type(entry) ~= "table" or not entry.is_builtin or type(entry.files) ~= "table" then
+        return false, "invalid_bundled_dictionary", 0
+    end
+    local dst_dir = self:copiedBundledDir(entry)
+    if not dst_dir then
+        return false, "missing_koreader_dict_dir", 0
+    end
+    if hasSymlinkComponent(entry.dir, self.lfs) or hasSymlinkComponent(dst_dir, self.lfs) then
+        return false, "symlink_path", 0
+    end
+    local ok_mk, mk_err = mkdirRecursive(dst_dir, self.lfs)
+    if not ok_mk then
+        return false, mk_err or "mkdir_failed", 0
+    end
+    local copied = 0
+    local total_bytes = 0
+    for i = 1, #entry.files do
+        local src_path = entry.files[i]
+        local filename = src_path:match("([^/]+)$")
+        if filename then
+            local dst_path = dst_dir .. "/" .. filename
+            local ok_c, c_err, size = copyFileAtomic(src_path, dst_path, self.lfs)
+            if not ok_c then
+                return false, c_err or "copy_failed", total_bytes
+            end
+            copied = copied + 1
+            total_bytes = total_bytes + (size or 0)
+        end
+    end
+    if copied == 0 then
+        return false, "no_files_copied", 0
+    end
+    return true, copied, total_bytes
+end
+
 function DictMgr:copyBundledMoedict()
     if not self:hasBundledMoedict() then
         return false, "bundled_moedict_missing", 0
-    end
-
-    function DictMgr:copyBundledDictionary(entry)
-        if type(entry) ~= "table" or not entry.is_builtin or type(entry.files) ~= "table" then
-            return false, "invalid_bundled_dictionary", 0
-        end
-        local dst_dir = self:copiedBundledDir(entry)
-        if not dst_dir then
-            return false, "missing_koreader_dict_dir", 0
-        end
-        if hasSymlinkComponent(entry.dir, self.lfs) or hasSymlinkComponent(dst_dir, self.lfs) then
-            return false, "symlink_path", 0
-        end
-        local ok_mk, mk_err = mkdirRecursive(dst_dir, self.lfs)
-        if not ok_mk then
-            return false, mk_err or "mkdir_failed", 0
-        end
-        local copied = 0
-        local total_bytes = 0
-        for i = 1, #entry.files do
-            local src_path = entry.files[i]
-            local filename = src_path:match("([^/]+)$")
-            if filename then
-                local dst_path = dst_dir .. "/" .. filename
-                local ok_c, c_err, size = copyFileAtomic(src_path, dst_path, self.lfs)
-                if not ok_c then
-                    return false, c_err or "copy_failed", total_bytes
-                end
-                copied = copied + 1
-                total_bytes = total_bytes + (size or 0)
-            end
-        end
-        if copied == 0 then
-            return false, "no_files_copied", 0
-        end
-        return true, copied, total_bytes
     end
     local src_dir = self:bundledMoedictDir()
     local dst_dir = self:copiedMoedictDir()
@@ -669,39 +669,39 @@ function DictMgr:copyBundledMoedict()
     return true, copied, total_bytes
 end
 
+function DictMgr:removeCopiedBundledDictionary(entry)
+    local dst_dir = self:copiedBundledDir(entry)
+    if not dst_dir then
+        return false, "missing_koreader_dict_dir"
+    end
+    if not self.lfs or not isDirectory(dst_dir, self.lfs) then
+        return true, 0
+    end
+    if hasSymlinkComponent(dst_dir, self.lfs) then
+        return false, "symlink_path"
+    end
+    local removed = 0
+    for i = 1, #entry.files do
+        local filename = entry.files[i]:match("([^/]+)$")
+        local target = filename and dst_dir .. "/" .. filename or nil
+        if target and fileExists(target) then
+            local ok_rm, rm_err = os.remove(target)
+            if not ok_rm then
+                return false, tostring(rm_err or ("remove failed: " .. target))
+            end
+            removed = removed + 1
+        end
+    end
+    if isDirEmpty(dst_dir, self.lfs) and self.lfs.rmdir then
+        pcall(self.lfs.rmdir, dst_dir)
+    end
+    return true, removed
+end
+
 function DictMgr:removeCopiedMoedict()
     local dst_dir = self:copiedMoedictDir()
     if not dst_dir then
         return false, "missing_koreader_dict_dir"
-    end
-
-    function DictMgr:removeCopiedBundledDictionary(entry)
-        local dst_dir = self:copiedBundledDir(entry)
-        if not dst_dir then
-            return false, "missing_koreader_dict_dir"
-        end
-        if not self.lfs or not isDirectory(dst_dir, self.lfs) then
-            return true, 0
-        end
-        if hasSymlinkComponent(dst_dir, self.lfs) then
-            return false, "symlink_path"
-        end
-        local removed = 0
-        for i = 1, #entry.files do
-            local filename = entry.files[i]:match("([^/]+)$")
-            local target = filename and dst_dir .. "/" .. filename or nil
-            if target and fileExists(target) then
-                local ok_rm, rm_err = os.remove(target)
-                if not ok_rm then
-                    return false, tostring(rm_err or ("remove failed: " .. target))
-                end
-                removed = removed + 1
-            end
-        end
-        if isDirEmpty(dst_dir, self.lfs) and self.lfs.rmdir then
-            pcall(self.lfs.rmdir, dst_dir)
-        end
-        return true, removed
     end
     if self.bundled_dir and isInsideDir(dst_dir, self.bundled_dir) then
         return false, "builtin_protected"

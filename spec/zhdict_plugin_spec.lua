@@ -2561,6 +2561,33 @@ describe("zhdict dictionary manager", function()
             assert.are.equal("confirmbox", done_dlg._kind)
             assert.are.equal(l10n_fn("Start searching"), done_dlg.ok_text)
             assert.are.equal(l10n_fn("Download more"), done_dlg.cancel_text)
+
+            -- Step 4: Verify single-return-value Trapper:dismissableRunInSubprocess integration
+            package.loaded["ui/trapper"] = {
+                wrap = function(_, fn) fn() end,
+                dismissableRunInSubprocess = function(_, fn)
+                    local single_result = fn()
+                    return true, single_result
+                end,
+            }
+            cached_manifest = nil
+            installed_dicts = {}
+            scanned_entries = {}
+            win:openOfficialDownloads({ force_refresh = true })
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+            local trap_list_dlg = shown_widgets[#shown_widgets]
+            assert.are.equal(l10n_fn("Download Dictionaries"), trap_list_dlg.title)
+            assert(trap_list_dlg.buttons[2][1].text:find("★ 教育部重編國語辭典修訂本", 1, true))
+            trap_list_dlg.buttons[2][1].callback()
+            local trap_confirm = shown_widgets[#shown_widgets]
+            trap_confirm.ok_callback()
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+            assert.are.equal(1, #installed_dicts)
+            assert.are.equal(l10n_fn("Start searching"), shown_widgets[#shown_widgets].ok_text)
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
@@ -2569,6 +2596,65 @@ describe("zhdict dictionary manager", function()
         if not ok then
             error(err)
         end
+    end)
+
+    it("scans external dictionaries on a fresh DictMgr without bundled dicts", function()
+        local FreshDictMgr = dofile("zhdict_dictmgr.lua")
+        assert.are.equal("function", type(FreshDictMgr.bundledSourceFolderFromCopiedDir))
+        assert.are.equal("function", type(FreshDictMgr.copiedBundledDir))
+        assert.are.equal("function", type(FreshDictMgr.hasCopiedBundled))
+        assert.are.equal("function", type(FreshDictMgr.copyBundledDictionary))
+        assert.are.equal("function", type(FreshDictMgr.removeCopiedBundledDictionary))
+
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local tmp = ".zhdict_fresh_scan_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "/dict/ext1'")
+        local ok, err = pcall(function()
+            local fh = assert(io.open(tmp .. "/dict/ext1/sample.ifo", "wb"))
+            fh:write("StarDict's dict ifo file\nbookname=Sample\n")
+            fh:close()
+            local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+            local cmdOut = function(c)
+                local p = assert(io.popen(c, "r"))
+                local o = p:read("*a")
+                p:close()
+                return o
+            end
+            local lfs_stub = {
+                attributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    end
+                    return nil
+                end,
+                symlinkattributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -L " .. shQuote(p) .. "; then printf link; elif test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    end
+                    return nil
+                end,
+                dir = function(p)
+                    local h = io.popen("ls -A " .. shQuote(p) .. " 2>/dev/null", "r")
+                    local list = {}
+                    if h then for line in h:lines() do list[#list + 1] = line end h:close() end
+                    local idx = 0
+                    return function() idx = idx + 1 return list[idx] end
+                end,
+            }
+            local mgr = FreshDictMgr:new{
+                plugin_dir = tmp .. "/plugin_without_dicts",
+                koreader_dict_dir = tmp .. "/dict",
+                external_dirs = { tmp .. "/dict" },
+                lfs = lfs_stub,
+            }
+            local scanned = mgr:scan()
+            assert.are.equal(1, #scanned)
+            assert.are.equal("Sample", scanned[1].name)
+            assert.are.equal("koreader", scanned[1].source)
+        end)
+        os.execute("rm -rf '" .. tmp .. "'")
+        if not ok then error(err) end
     end)
 end)
 
