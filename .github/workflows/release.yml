@@ -73,44 +73,6 @@ jobs:
             exit 1
           fi
 
-      - name: Package pocketdictionary.koplugin-with-moedict.zip
-        run: |
-          python3 tools/build_moe_official_stardict.py --dataset revised --output-root dist/pocketdictionary.koplugin/dicts
-          (
-            cd dist
-            zip -r pocketdictionary.koplugin-with-moedict.zip pocketdictionary.koplugin
-            sha256sum pocketdictionary.koplugin-with-moedict.zip > pocketdictionary.koplugin-with-moedict.zip.sha256
-            sha256sum -c pocketdictionary.koplugin-with-moedict.zip.sha256
-          )
-          unzip -l dist/pocketdictionary.koplugin-with-moedict.zip | grep -q 'pocketdictionary.koplugin/dicts/moedict/moedict.ifo'
-          unzip -l dist/pocketdictionary.koplugin-with-moedict.zip | grep -q 'pocketdictionary.koplugin/dicts/moedict/moedict.idx'
-          unzip -l dist/pocketdictionary.koplugin-with-moedict.zip | grep -q 'pocketdictionary.koplugin/dicts/moedict/moedict.dict.dz'
-          unzip -l dist/pocketdictionary.koplugin-with-moedict.zip | grep -q 'pocketdictionary.koplugin/dicts/moedict/MOE_USAGE_INSTRUCTIONS.odt'
-          if unzip -l dist/pocketdictionary.koplugin-with-moedict.zip | grep -qE 'pocketdictionary\.koplugin/(spec/|tools/|\.git/|.*\._)'; then
-            echo "Unexpected development or metadata files found in with-moedict zip"
-            exit 1
-          fi
-
-      - name: Package pocketdictionary.koplugin-with-all-moe-dicts.zip
-        run: |
-          python3 tools/build_moe_official_stardict.py --dataset mini --output-root dist/pocketdictionary.koplugin/dicts
-          python3 tools/build_moe_official_stardict.py --dataset concised --output-root dist/pocketdictionary.koplugin/dicts
-          python3 tools/build_moe_official_stardict.py --dataset idioms --output-root dist/pocketdictionary.koplugin/dicts
-          (
-            cd dist
-            zip -r pocketdictionary.koplugin-with-all-moe-dicts.zip pocketdictionary.koplugin
-            sha256sum pocketdictionary.koplugin-with-all-moe-dicts.zip > pocketdictionary.koplugin-with-all-moe-dicts.zip.sha256
-            sha256sum -c pocketdictionary.koplugin-with-all-moe-dicts.zip.sha256
-          )
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict/moedict.ifo'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-mini/moedict_mini.ifo'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-concised/moedict_concised.ifo'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-idioms/moedict_idioms.ifo'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict/MOE_USAGE_INSTRUCTIONS.odt'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-mini/MOE_USAGE_INSTRUCTIONS.odt'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-concised/MOE_USAGE_INSTRUCTIONS.odt'
-          unzip -l dist/pocketdictionary.koplugin-with-all-moe-dicts.zip | grep -q 'dicts/moedict-idioms/MOE_USAGE_INSTRUCTIONS.odt'
-
       - name: Upload workflow artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7.0.2
@@ -120,10 +82,6 @@ jobs:
           path: |
             dist/pocketdictionary.koplugin.zip
             dist/pocketdictionary.koplugin.zip.sha256
-            dist/pocketdictionary.koplugin-with-moedict.zip
-            dist/pocketdictionary.koplugin-with-moedict.zip.sha256
-            dist/pocketdictionary.koplugin-with-all-moe-dicts.zip
-            dist/pocketdictionary.koplugin-with-all-moe-dicts.zip.sha256
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -135,17 +93,21 @@ jobs:
           ## Pocket Dictionary — 隨身辭典（Standalone Offline Dictionary Plugin for KOReader）
 
           ### 下載版本 / Downloads
-          - **`pocketdictionary.koplugin.zip`**：輕量外掛本體（約 200 KB，使用你已安裝於 `data/dict/` 的 StarDict 字典）。
-          - **`pocketdictionary.koplugin-with-moedict.zip`**：含教育部最新版《重編國語辭典修訂本》。
-          - **`pocketdictionary.koplugin-with-all-moe-dicts.zip`**：含修訂本、小字典、簡編本與成語典四份教育部完整資料。
+          - **`pocketdictionary.koplugin.zip`**：輕量外掛本體（約 200 KB）。
+
+          ### 教育部官方字典 / MOE Official Dictionaries
+          教育部國語辭典系列（重編國語辭典修訂本／萌典、國語辭典簡編本、成語典、國語小字典）現在可**直接在外掛內的「管理字典 / Manage dictionaries」介面一鍵下載安裝**，無需再下載大型整合壓縮檔。
+
+          如需離線手動安裝，請至獨立字典發布頁下載各字典 ZIP（內含 `MOE_USAGE_INSTRUCTIONS.odt`）並解壓縮至 KOReader 的 `data/dict/` 目錄：
+          - <https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest>
 
           ### 安裝方式 / Installation
-          1. 下載上方任一壓縮檔並解壓縮。
+          1. 下載上方 `pocketdictionary.koplugin.zip` 並解壓縮。
           2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
              - **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
              - **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`
              - **Android**：`/sdcard/koreader/plugins/pocketdictionary.koplugin/`
-          3. 重新啟動 KOReader，即可從 **🔍 搜尋 → 隨身辭典**、閱讀反白選單或綁定手勢開啟獨立全螢幕離線隨身辭典。
+          3. 重新啟動 KOReader，即可從 **🔍 搜尋 → 隨身辭典**、閱讀反白選單或綁定手勢開啟獨立全螢幕離線隨身辭典，並於外掛內下載所需教育部字典。
 
           **從舊版升級**：先移除或改名舊的 `zhdict.koplugin/`，再安裝 `pocketdictionary.koplugin/`；原有 `zhdict_*` 設定、歷史與收藏會保留。
 
@@ -157,14 +119,10 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" \
               dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 \
-              dist/pocketdictionary.koplugin-with-moedict.zip dist/pocketdictionary.koplugin-with-moedict.zip.sha256 \
-              dist/pocketdictionary.koplugin-with-all-moe-dicts.zip dist/pocketdictionary.koplugin-with-all-moe-dicts.zip.sha256 \
               --clobber
           else
             gh release create "${TAG}" \
               dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 \
-              dist/pocketdictionary.koplugin-with-moedict.zip dist/pocketdictionary.koplugin-with-moedict.zip.sha256 \
-              dist/pocketdictionary.koplugin-with-all-moe-dicts.zip dist/pocketdictionary.koplugin-with-all-moe-dicts.zip.sha256 \
               --title "${TAG}" \
               --notes "${NOTES}"
           fi

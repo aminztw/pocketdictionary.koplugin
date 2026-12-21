@@ -16,10 +16,13 @@ governed by their own upstream licenses below.
   - `data/dictionary/TWVariants.txt`
   - `data/dictionary/TWVariantsRevPhrases.txt`
 
-## 教育部國語辭典系列 — Optional `dicts/moedict*/`
+## 教育部國語辭典系列 — Standalone Packages (`dicts-latest` → `koreader/data/dict/`)
 
-The optional release packages (built via `tools/build_moe_official_stardict.py`, not stored in
-Git history) include StarDict conversions of MOE dictionaries:
+The standalone MOE dictionary packages (built via `tools/build_moe_official_stardict.py`,
+packaged via `tools/package_moe_dicts.py`, and published by `.github/workflows/publish-dicts.yml`
+to the [`dicts-latest`](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest)
+release for in-plugin download or manual placement into `koreader/data/dict/`, not stored in Git history)
+include StarDict conversions of MOE dictionaries:
 
 - **修訂本 data version**: `2015_20260929`, 中華民國110年11月臺灣學術網路第六版
 - **小字典 data version**: `2019_20260929`, 中華民國110年7月臺灣學術網路第四版

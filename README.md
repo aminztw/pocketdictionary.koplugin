@@ -18,19 +18,23 @@
 
 ## 下載
 
-前往 [Releases](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest)，選擇適合你的版本：
+前往 [Releases](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) 下載單一輕量安裝檔：
 
-| 下載版本 | 適合誰 |
-|---|---|
-| **`pocketdictionary.koplugin.zip`** | 已有自己的 StarDict 字典，或想自行下載字典的人。 |
-| **`pocketdictionary.koplugin-with-moedict.zip`** | 想立即使用教育部《重編國語辭典修訂本》。 |
-| **`pocketdictionary.koplugin-with-all-moe-dicts.zip`** | 一次裝齊教育部重編本、簡編本、小字典與成語典。 |
+- **`pocketdictionary.koplugin.zip`**（約 200 KB）：包含完整外掛功能與 OpenCC 離線繁簡／異體字轉換資料。
 
-> 不確定怎麼選？第一次使用建議下載 **with-moedict**；想要完整中文資料則選 **with-all-moe-dicts**。
+### 取得教育部官方中文辭典
+
+安裝外掛後，不需另外下載大型壓縮檔：
+
+1. 開啟外掛後，直接點擊首頁的 **「下載官方中文辭典」**（或進入 **管理字典 → 下載字典 → 中文辭典**）。
+2. 在連接 Wi-Fi 的狀態下，依需求一鍵下載教育部《重編國語辭典修訂本（萌典）》、《國語辭典簡編本》、《教育部成語典》或《國語小字典》。
+3. 下載完成後即可**完全離線使用**，日後隨時可點擊 **「檢查更新」** 取得新版字典，不必重新安裝外掛。
+
+> 如需透過 USB 手動離線複製字典，也可以前往 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 下載各字典 ZIP 檔，解壓縮後將字典資料夾複製到設備的 `koreader/data/dict/` 目錄。
 
 ## 三步安裝
 
-1. 下載上方任一 ZIP 並解壓縮。
+1. 下載上方 `pocketdictionary.koplugin.zip` 並解壓縮。
 2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到 KOReader 的 `plugins/`：
    - **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
    - **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`
@@ -67,7 +71,12 @@
 
 ### 新增其他字典
 
-外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在 **「管理字典 → 下載字典」** 選取官方字典；也可以把含 `.ifo`、`.idx`、`.dict.dz` 的字典資料夾放到：
+外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在 **「管理字典 → 下載字典」**：
+
+- **中文辭典**：可直接線上下載教育部官方四部辭典，並透過 **「檢查更新」** 維持最新資料。
+- **多語辭典**：可依語言分類挑選 KOReader 精選外部字典。
+
+也可以透過 USB 手動將 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 的獨立字典包，或任何含 `.ifo`、`.idx`、`.dict.dz` 的 StarDict 字典資料夾放到：
 
 - `koreader/data/dict/`
 - Kobo、Kindle 的相對位置會依你的 KOReader 安裝位置而定

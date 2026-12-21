@@ -1,0 +1,82 @@
+name: Publish MOE Dictionaries
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/moe_datasets.json"
+      - "tools/build_moe_official_stardict.py"
+      - "tools/package_moe_dicts.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-dicts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Check Python tools and unit tests
+        run: |
+          python3 -m py_compile tools/*.py
+          python3 -m unittest -v tools/test_moe_tools.py
+
+      - name: Build all 4 MOE StarDict dictionaries
+        run: |
+          rm -rf dist/dicts dist/dict-packages
+          python3 tools/build_moe_official_stardict.py \
+            --dataset all \
+            --output-root dist/dicts
+
+      - name: Package standalone dictionary ZIPs and manifest
+        run: |
+          python3 tools/package_moe_dicts.py \
+            --input-root dist/dicts \
+            --output-dir dist/dict-packages
+          (
+            cd dist/dict-packages
+            sha256sum -c *.sha256
+          )
+          ls -lh dist/dict-packages
+
+      - name: Upload dictionaries and manifest to dicts-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="dicts-latest"
+          NOTES=$(cat <<'EOF'
+          ## 教育部國語辭典系列獨立字典包 / Standalone MOE Official Dictionaries
+
+          此發布頁提供 Pocket Dictionary 外掛內建下載與離線手動安裝使用之四部教育部官方字典 StarDict 壓縮檔及索引清單（`dicts-manifest.json`）：
+
+          - **`moedict-revised-<version>.zip`**：教育部重編國語辭典修訂本（萌典）
+          - **`moedict-concised-<version>.zip`**：教育部國語辭典簡編本
+          - **`moedict-idioms-<version>.zip`**：教育部成語典
+          - **`moedict-mini-<version>.zip`**：教育部國語小字典
+
+          ### 離線手動安裝 / Manual Offline Installation
+          下載任一 `.zip` 並將解壓後的字典資料夾（內含 `.ifo`、`.idx`、`.dict.dz` 及官方 `MOE_USAGE_INSTRUCTIONS.odt`）放入 KOReader 的 `data/dict/` 目錄即可使用。
+
+          ---
+
+          教育部字典內文著作權屬中華民國教育部所有，採創用CC 姓名標示－禁止改作 臺灣3.0版（CC BY-ND 3.0 TW）釋出；每份來源儲存格皆完整保留，並附官方 `MOE_USAGE_INSTRUCTIONS.odt` 與 `.ifo` 來源版本／SHA-256 記錄。
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist/dict-packages/*.zip \
+              dist/dict-packages/*.zip.sha256 \
+              dist/dict-packages/dicts-manifest.json \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              dist/dict-packages/*.zip \
+              dist/dict-packages/*.zip.sha256 \
+              dist/dict-packages/dicts-manifest.json \
+              --title "MOE Official Dictionaries (Latest)" \
+              --notes "${NOTES}"
+          fi

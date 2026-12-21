@@ -28,17 +28,23 @@ Pocket Dictionary is an offline-first, full-screen dictionary plugin that keeps 
 
 ## Download
 
-Visit the [latest Releases page](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest):
+Visit the [latest Releases page](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) to download the single lightweight plugin package:
 
-| Package | Best for |
-|---|---|
-| `pocketdictionary.koplugin.zip` | Lightweight installation with dictionaries already available under KOReader's `data/dict/`. |
-| `pocketdictionary.koplugin-with-moedict.zip` | Immediate access to the revised MOE Taiwanese Mandarin dictionary. |
-| `pocketdictionary.koplugin-with-all-moe-dicts.zip` | All four bundled MOE dictionaries: Revised, Concised, Mini, and Idioms. |
+- **`pocketdictionary.koplugin.zip`** (~200 KB): Includes the full plugin and offline OpenCC Traditional/Simplified conversion tables.
+
+### Get official MOE Chinese dictionaries
+
+No large bundled ZIP is required:
+
+1. Open Pocket Dictionary and tap **Download official Chinese dictionaries** on the home screen (or go to **Manage dictionaries → Download Dictionaries → Chinese Dictionaries**).
+2. Connect to Wi-Fi and download the MOE Revised (Moedict), Concised, Idioms, or Mini dictionaries on demand.
+3. After downloading, all dictionaries work **completely offline**. Tap **Check for updates** anytime to update dictionaries without reinstalling the plugin.
+
+> Prefer manual USB installation? Download standalone offline dictionary ZIPs from the [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) and copy the extracted folders into `koreader/data/dict/`.
 
 ## Install in three steps
 
-1. Download and unzip one of the release packages.
+1. Download and unzip `pocketdictionary.koplugin.zip`.
 2. Copy the `pocketdictionary.koplugin/` folder into the KOReader `plugins/` directory:
    - **Kindle**: `koreader/plugins/pocketdictionary.koplugin/`
    - **Kobo**: `.adds/koreader/plugins/pocketdictionary.koplugin/`
@@ -59,10 +65,11 @@ Pocket Dictionary supports multiple StarDict dictionaries, exact-first search, E
 
 Use **Manage dictionaries** to scan, enable, disable, copy, download, or remove dictionaries.
 
-- Optional bundled dictionaries can be copied into KOReader's personal dictionary folder.
+- Download official MOE Chinese dictionaries directly inside the plugin under **Download Dictionaries → Chinese Dictionaries**, or browse **More Languages** for additional dictionaries.
+- Check for dictionary updates anytime via **Check for updates** without reinstalling the plugin.
 - Each dictionary can be enabled or disabled independently.
-- External dictionary roots and plugin-bundled dictionaries are scanned automatically.
-- StarDict folders must contain files such as `.ifo`, `.idx`, and `.dict.dz`.
+- External dictionary roots (`koreader/data/dict/`) and any plugin-bundled dictionaries are scanned automatically.
+- StarDict folders placed manually via USB (including standalone ZIPs from [`dicts-latest`](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest)) must contain files such as `.ifo`, `.idx`, and `.dict.dz`.
 
 ## Settings
 

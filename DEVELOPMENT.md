@@ -27,8 +27,12 @@ changing UI, dictionary data, packaging, or licenses.
 | `zhdict_dictmgr.lua` | dictionary scan/copy/remove/delete/catalog handling |
 | `zhdict_l10n.lua` | five locales and all in-app guide text |
 | `tools/build_zhdict_tables.py` | rebuild OpenCC offline tables |
+| `tools/moe_datasets.json` | MOE official dataset metadata, URLs, and versions |
 | `tools/build_moe_official_stardict.py` | current MOE XLSX → StarDict builder |
 | `tools/build_moedict_stardict.py` | legacy g0v builder + shared dictzip helpers |
+| `tools/package_moe_dicts.py` | package standalone MOE ZIPs and `dicts-manifest.json` |
+| `tools/check_moe_updates.py` | check MOE release page for dataset updates |
+| `tools/test_moe_tools.py` | unit tests for MOE packaging and update tools |
 | `spec/zhdict_*_spec.lua` | standalone LuaJIT regression tests |
 
 ## Important runtime invariants
@@ -107,35 +111,37 @@ for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua \
 luajit spec/zhdict_converter_spec.lua
 luajit spec/zhdict_plugin_spec.lua
 
-# Current official dictionaries
-python3 tools/build_moe_official_stardict.py --dataset all
+# Current official dictionaries & standalone packages
+python3 tools/build_moe_official_stardict.py --dataset all --output-root dist/dicts
+python3 tools/package_moe_dicts.py --input-root dist/dicts --output-dir dist/dict-packages
 
-# Syntax-check all Python builders
+# Syntax-check all Python builders and run MOE tool tests
 python3 -m py_compile tools/*.py
+python3 -m unittest -v tools/test_moe_tools.py
 ```
 
 Packaging outputs:
 
-- lightweight: `pocketdictionary.koplugin.zip` (contains `pocketdictionary.koplugin/`)
-- revised dictionary: `pocketdictionary.koplugin-with-moedict.zip`
-- all four MOE dictionaries: `pocketdictionary.koplugin-with-all-moe-dicts.zip`
+- Plugin Release (`.github/workflows/release.yml`): ships only the lightweight `pocketdictionary.koplugin.zip` (~200 KB, containing `pocketdictionary.koplugin/`).
+- Standalone MOE dictionary packages (`.github/workflows/publish-dicts.yml`): builds and publishes the four standalone MOE dictionary ZIPs (`moedict-<dataset>-<version>.zip`), SHA-256 files, and `dicts-manifest.json` to the `dicts-latest` release.
+- Monthly update check (`.github/workflows/check-moe-updates.yml`): runs `tools/check_moe_updates.py` on schedule to detect upstream MOE dataset updates and open a PR updating `tools/moe_datasets.json` and `DICTIONARY_CREDITS.md`.
 
-Release workflow is authoritative for CI packaging. Never commit generated
+CI workflows are authoritative for packaging. Never commit generated
 dictionary binaries; `dist/` and Python caches are ignored.
 
-When reproducing local Release packages, stage a clean lightweight folder first,
-then add revised data and finally all four MOE dictionaries. Do not copy a
-full-data `dist/pocketdictionary.koplugin/` into the lightweight ZIP.
+When reproducing local Release packages, stage a clean lightweight folder for
+`pocketdictionary.koplugin.zip` without copying generated `dist/dicts/` binaries
+into it.
 
 ## Before considering a change complete
 
 - Update `zhdict_l10n.lua` for all five locales when adding user-visible text.
 - Add a focused regression test for behavior changes.
 - Keep README installation and navigation text synchronized with UI.
-- For dictionary-data changes, update `DICTIONARY_CREDITS.md`, Release notes,
-  builder constants, expected word counts, and included usage instructions.
-- Run all tests plus Python compile checks.
-- Rebuild the lightweight and affected dictionary ZIPs and verify SHA-256.
+- For dictionary-data changes, update `tools/moe_datasets.json`, `DICTIONARY_CREDITS.md`,
+  Release notes, builder constants, expected word counts, and included usage instructions.
+- Run all LuaJIT and Python tool tests plus Python compile checks.
+- Rebuild the lightweight plugin ZIP and affected standalone dictionary ZIPs and verify SHA-256.
 - Perform device smoke tests for home/no keyboard, D-pad focus, result paging,
   footer docking, overflow menu, dictionary switch, offline download, and
   close/repaint.

@@ -2,6 +2,12 @@ local DictMgr = {}
 DictMgr.__index = DictMgr
 
 DictMgr.COPIED_MOEDICT_SUBDIR = "zhdict_moedict"
+DictMgr.OFFICIAL_MANIFEST_URL =
+    "https://github.com/aminztw/pocketdictionary.koplugin/releases/download/dicts-latest/dicts-manifest.json"
+DictMgr.OFFICIAL_RELEASE_PAGE_URL =
+    "https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest"
+DictMgr.MANIFEST_CACHE_TTL = 600
+DictMgr.USAGE_INSTRUCTIONS_FILE = "MOE_USAGE_INSTRUCTIONS.odt"
 
 local STARDICT_EXTS = {
     ".ifo",
@@ -329,6 +335,13 @@ function DictMgr:new(opts)
         koreader_dict_dir = koreader_dict_dir,
         external_dirs = external_dirs,
         lfs = lfs_mod,
+        manifest_url = opts.manifest_url or DictMgr.OFFICIAL_MANIFEST_URL,
+        http_request = opts.http_request,
+        json_decode = opts.json_decode,
+        sha256_file = opts.sha256_file,
+        extract_zip = opts.extract_zip,
+        _manifest_cache = nil,
+        _manifest_cache_at = 0,
     }, self)
 end
 
@@ -476,6 +489,13 @@ function DictMgr:scanRoot(root_dir, is_builtin, out, seen_ifo)
                         end
                         local source
                         local metadata = self:parseIfoMetadata(canon)
+                        local desc = type(metadata.description) == "string" and metadata.description or ""
+                        local moe_version = desc:match("資料版%s*([%w_%-]+)")
+                        local source_sha256 = desc:match("來源%s*SHA%-256：%s*([0-9a-fA-F]+)")
+                            or desc:match("來源%s*SHA%-256:%s*([0-9a-fA-F]+)")
+                        if source_sha256 then
+                            source_sha256 = source_sha256:lower()
+                        end
                         if is_builtin then
                             source = "builtin"
                         elseif copied_dir and isInsideDir(dir, copied_dir) then
@@ -509,6 +529,8 @@ function DictMgr:scanRoot(root_dir, is_builtin, out, seen_ifo)
                             files = files,
                             size_bytes = total_bytes,
                             wordcount = tonumber(metadata.wordcount),
+                            moe_version = moe_version,
+                            source_sha256 = source_sha256,
                             is_builtin = is_builtin and true or false,
                             deletable = not is_builtin,
                             source = source,
@@ -778,6 +800,11 @@ function DictMgr:deleteDictionary(entry)
 
     local subdir = normalizePath(entry.subdir)
     if subdir and root_dir and subdir ~= root_dir and isInsideDir(subdir, root_dir) then
+        local usage_file = subdir .. "/" .. DictMgr.USAGE_INSTRUCTIONS_FILE
+        if fileExists(usage_file) and not hasSymlinkComponent(usage_file, self.lfs)
+            and (not self.bundled_dir or not isInsideDir(usage_file, self.bundled_dir)) then
+            pcall(os.remove, usage_file)
+        end
         if isDirEmpty(subdir, self.lfs) and self.lfs and self.lfs.rmdir then
             pcall(self.lfs.rmdir, subdir)
         end
@@ -938,6 +965,875 @@ function DictMgr.loadCuratedCatalog(category_filter, catalog_override)
         return {}, false
     end
     return DictMgr.filterCuratedCatalog(raw, category_filter), true
+end
+
+local function resolveJsonDecode(explicit)
+    if type(explicit) == "function" then
+        return explicit
+    end
+    local ok_rj, rapidjson = pcall(require, "rapidjson")
+    if ok_rj and rapidjson and type(rapidjson.decode) == "function" then
+        return rapidjson.decode
+    end
+    local ok_j, json = pcall(require, "json")
+    if ok_j and json and type(json.decode) == "function" then
+        return json.decode
+    end
+    return nil
+end
+
+local function isSafeSingleName(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+    if name == "." or name == ".." or name:sub(1, 1) == "." then
+        return false
+    end
+    if name:find("[/\\:%z]") or name:find("..", 1, true) then
+        return false
+    end
+    return name:match("^[%w_%-]+$") ~= nil
+end
+
+local function isAllowedArchiveFilename(filename)
+    if type(filename) ~= "string" or filename == "" then
+        return false
+    end
+    if filename:find("[/\\:%z]") or filename == "." or filename == ".." or filename:sub(1, 1) == "." then
+        return false
+    end
+    if filename == DictMgr.USAGE_INSTRUCTIONS_FILE then
+        return true
+    end
+    local lower = filename:lower()
+    for i = 1, #STARDICT_EXTS do
+        local ext = STARDICT_EXTS[i]
+        if #lower > #ext and lower:sub(-#ext) == ext then
+            return true
+        end
+    end
+    return false
+end
+
+local function shellQuote(str)
+    return "'" .. tostring(str):gsub("'", "'\\''") .. "'"
+end
+
+local function removeTreeInside(target_dir, root_dir, lfs_mod)
+    local norm_target = normalizePath(target_dir)
+    local norm_root = normalizePath(root_dir)
+    if not norm_target or not norm_root or norm_target == norm_root
+        or not isInsideDir(norm_target, norm_root)
+        or hasSymlinkComponent(norm_target, lfs_mod) then
+        return false, "unsafe_path"
+    end
+    if not isDirectory(norm_target, lfs_mod) then
+        if fileExists(norm_target) then
+            os.remove(norm_target)
+        end
+        return true, nil
+    end
+    local function purge(dir)
+        if not isInsideDir(dir, norm_root) or hasSymlinkComponent(dir, lfs_mod) then
+            return false, "unsafe_path"
+        end
+        local ok_iter, iter, state = pcall(lfs_mod.dir, dir)
+        if not ok_iter or not iter then
+            return false, "dir_iter_failed"
+        end
+        local children = {}
+        for entry in iter, state do
+            if entry ~= "." and entry ~= ".." then
+                children[#children + 1] = dir .. "/" .. entry
+            end
+        end
+        for i = 1, #children do
+            local child = children[i]
+            if isSymlink(child, lfs_mod) then
+                os.remove(child)
+            elseif isDirectory(child, lfs_mod) then
+                local ok_p, err_p = purge(child)
+                if not ok_p then
+                    return false, err_p
+                end
+            else
+                os.remove(child)
+            end
+        end
+        if lfs_mod.rmdir then
+            pcall(lfs_mod.rmdir, dir)
+        end
+        return true, nil
+    end
+    return purge(norm_target)
+end
+
+local function resolveRedirectUrl(base_url, location)
+    if type(location) ~= "string" or location == "" then
+        return nil
+    end
+    location = location:match("^%s*(.-)%s*$") or ""
+    if location:match("^https?://") then
+        return location
+    end
+    local scheme, authority = base_url:match("^(https?)://([^/]+)")
+    if not scheme or not authority then
+        return nil
+    end
+    if location:sub(1, 2) == "//" then
+        return scheme .. ":" .. location
+    elseif location:sub(1, 1) == "/" then
+        return scheme .. "://" .. authority .. location
+    end
+    local base_dir = base_url:match("^(https?://[^?]+/)") or (scheme .. "://" .. authority .. "/")
+    return base_dir .. location
+end
+
+local function lookupHeaderCaseInsensitive(headers, target_lower)
+    if type(headers) ~= "table" then
+        return nil
+    end
+    for k, v in pairs(headers) do
+        if type(k) == "string" and k:lower() == target_lower then
+            return v
+        end
+    end
+    return nil
+end
+
+function DictMgr.httpRequest(url, opts)
+    opts = opts or {}
+    if type(url) ~= "string" or url == "" then
+        return false, "invalid_url"
+    end
+    local allow_http = opts.allow_http == true
+    local max_redirects = tonumber(opts.max_redirects) or 5
+    local dest_path = opts.dest_path
+    local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
+
+    local ok_ltn12, ltn12 = pcall(require, "ltn12")
+    if not ok_ltn12 or not ltn12 then
+        return false, "network_unavailable"
+    end
+
+    local ok_su, socketutil = pcall(require, "socketutil")
+    local has_su = ok_su and socketutil and type(socketutil.set_timeout) == "function"
+    local function setTimeout()
+        if has_su then
+            local block_t = opts.block_timeout or (dest_path and socketutil.LARGE_BLOCK_TIMEOUT or 15)
+            local total_t = opts.total_timeout or (dest_path and socketutil.LARGE_TOTAL_TIMEOUT or 30)
+            pcall(socketutil.set_timeout, socketutil, block_t, total_t)
+        end
+    end
+    local function resetTimeout()
+        if has_su and type(socketutil.reset_timeout) == "function" then
+            pcall(socketutil.reset_timeout, socketutil)
+        end
+    end
+
+    local current_url = url
+    for _ = 0, max_redirects do
+        local is_https = current_url:sub(1, 8) == "https://"
+        local is_http = current_url:sub(1, 7) == "http://"
+        if not is_https and not (allow_http and is_http) then
+            return false, "insecure_url"
+        end
+
+        local client
+        if is_https then
+            local ok_https, https = pcall(require, "ssl.https")
+            if not ok_https or not https or type(https.request) ~= "function" then
+                return false, "https_unavailable"
+            end
+            client = https
+        else
+            local ok_http, http = pcall(require, "socket.http")
+            if not ok_http or not http or type(http.request) ~= "function" then
+                return false, "http_unavailable"
+            end
+            client = http
+        end
+
+        local chunks = {}
+        local dst_fh = nil
+        local downloaded = 0
+        local last_report_bytes = 0
+        local last_report_time = 0
+        local cancelled = false
+        local write_err = nil
+        local expected_size = tonumber(opts.expected_size) or 0
+
+        local sink
+        if dest_path then
+            local open_err
+            dst_fh, open_err = io.open(dest_path, "wb")
+            if not dst_fh then
+                return false, tostring(open_err or "cannot_open_dest")
+            end
+            sink = function(chunk, err)
+                if chunk == nil then
+                    if err then
+                        write_err = tostring(err)
+                    end
+                    return 1
+                end
+                if chunk == "" then
+                    return 1
+                end
+                local ok_w, w_err = dst_fh:write(chunk)
+                if not ok_w then
+                    write_err = tostring(w_err or "write_failed")
+                    return nil, write_err
+                end
+                downloaded = downloaded + #chunk
+                if on_progress then
+                    local now = os.time()
+                    if (downloaded - last_report_bytes) >= 262144 or (now - last_report_time) >= 1 then
+                        last_report_bytes = downloaded
+                        last_report_time = now
+                        local cont = on_progress(downloaded, expected_size)
+                        if cont == false then
+                            cancelled = true
+                            return nil, "cancelled"
+                        end
+                    end
+                end
+                return 1
+            end
+        else
+            sink = ltn12.sink.table(chunks)
+        end
+
+        local req = {
+            url = current_url,
+            method = "GET",
+            headers = {
+                ["User-Agent"] = "PocketDictionary-KOReader/1.0",
+                ["Accept"] = dest_path and "*/*" or "application/json",
+            },
+            sink = sink,
+            redirect = false,
+        }
+
+        setTimeout()
+        local ok_call, res, code, resp_headers = pcall(client.request, req)
+        resetTimeout()
+
+        if dst_fh then
+            dst_fh:close()
+            dst_fh = nil
+        end
+
+        if cancelled then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            return false, "cancelled"
+        end
+        if write_err then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            return false, write_err
+        end
+        if not ok_call then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            return false, tostring(res or "request_failed")
+        end
+
+        local status = tonumber(code)
+        if status == 301 or status == 302 or status == 303 or status == 307 or status == 308 then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            local location = lookupHeaderCaseInsensitive(resp_headers, "location")
+            local next_url = resolveRedirectUrl(current_url, location)
+            if not next_url then
+                return false, "invalid_redirect"
+            end
+            current_url = next_url
+        elseif not res or not status then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            return false, tostring(code or "network_error")
+        elseif status < 200 or status >= 300 then
+            if dest_path then
+                os.remove(dest_path)
+            end
+            return false, "http_" .. tostring(status)
+        else
+            if dest_path then
+                if on_progress then
+                    local total = tonumber(lookupHeaderCaseInsensitive(resp_headers, "content-length")) or expected_size
+                    on_progress(downloaded, total)
+                end
+                return true, downloaded, status, resp_headers
+            end
+            return true, table.concat(chunks), status, resp_headers
+        end
+    end
+
+    if dest_path then
+        os.remove(dest_path)
+    end
+    return false, "too_many_redirects"
+end
+
+function DictMgr.parseOfficialManifest(raw_json, json_decode)
+    if type(raw_json) ~= "string" or raw_json == "" then
+        return nil, "empty_manifest"
+    end
+    local decode = resolveJsonDecode(json_decode)
+    if not decode then
+        return nil, "missing_json_decoder"
+    end
+    local ok, data = pcall(decode, raw_json)
+    if not ok or type(data) ~= "table" then
+        return nil, "invalid_manifest_json"
+    end
+    if tonumber(data.schema_version) ~= 1 or type(data.dictionaries) ~= "table" then
+        return nil, "unsupported_manifest_schema"
+    end
+
+    local dicts = {}
+    for i = 1, #data.dictionaries do
+        local raw = data.dictionaries[i]
+        if type(raw) == "table" then
+            local id = type(raw.id) == "string" and raw.id or ""
+            local folder = type(raw.folder) == "string" and raw.folder or id
+            local stem = type(raw.stem) == "string" and raw.stem or folder:gsub("%-", "_")
+            local url = type(raw.url) == "string" and raw.url or ""
+            local version = type(raw.version) == "string" and raw.version or ""
+            local bookname = type(raw.bookname) == "string" and raw.bookname or id
+            if isSafeSingleName(id) and isSafeSingleName(folder) and isSafeSingleName(stem)
+                and url:sub(1, 8) == "https://" and version ~= "" then
+                local zip_sha256 = type(raw.zip_sha256) == "string" and raw.zip_sha256:lower() or nil
+                if zip_sha256 and not zip_sha256:match("^[0-9a-f]+$") then
+                    zip_sha256 = nil
+                end
+                local source_sha256 = type(raw.source_sha256) == "string" and raw.source_sha256:lower() or nil
+                if source_sha256 and not source_sha256:match("^[0-9a-f]+$") then
+                    source_sha256 = nil
+                end
+                dicts[#dicts + 1] = {
+                    id = id,
+                    dataset = type(raw.dataset) == "string" and raw.dataset or id,
+                    folder = folder,
+                    stem = stem,
+                    bookname = bookname,
+                    title_i18n = type(raw.title_i18n) == "table" and raw.title_i18n or {},
+                    summary_i18n = type(raw.summary_i18n) == "table" and raw.summary_i18n or {},
+                    recommended = raw.recommended == true,
+                    order = tonumber(raw.order) or (100 + i),
+                    version = version,
+                    edition = type(raw.edition) == "string" and raw.edition or "",
+                    wordcount = tonumber(raw.wordcount) or 0,
+                    zip_size_bytes = tonumber(raw.zip_size_bytes) or 0,
+                    installed_size_bytes = tonumber(raw.installed_size_bytes) or 0,
+                    zip_sha256 = zip_sha256,
+                    source_sha256 = source_sha256,
+                    license = type(raw.license) == "string" and raw.license or "CC BY-ND 3.0 TW",
+                    archive = type(raw.archive) == "string" and raw.archive or "",
+                    url = url,
+                }
+            end
+        end
+    end
+
+    table.sort(dicts, function(a, b)
+        if a.order ~= b.order then
+            return a.order < b.order
+        end
+        return a.id < b.id
+    end)
+
+    return {
+        schema_version = 1,
+        updated_at = type(data.updated_at) == "string" and data.updated_at or "",
+        dictionaries = dicts,
+    }, nil
+end
+
+function DictMgr.localizedManifestField(i18n_table, locale_key, fallback)
+    if type(i18n_table) == "table" then
+        if type(locale_key) == "string" and type(i18n_table[locale_key]) == "string"
+            and i18n_table[locale_key] ~= "" then
+            return i18n_table[locale_key]
+        end
+        if type(i18n_table.zh_TW) == "string" and i18n_table.zh_TW ~= "" and locale_key == nil then
+            return i18n_table.zh_TW
+        end
+        if type(i18n_table.en) == "string" and i18n_table.en ~= "" then
+            return i18n_table.en
+        end
+    end
+    return fallback or ""
+end
+
+function DictMgr:getCachedOfficialManifest()
+    return self._manifest_cache
+end
+
+function DictMgr:setCachedOfficialManifest(manifest)
+    if type(manifest) == "table" and type(manifest.dictionaries) == "table" then
+        self._manifest_cache = manifest
+        self._manifest_cache_at = os.time()
+    end
+end
+
+function DictMgr:cleanupDownloadTmp()
+    if not self.koreader_dict_dir or not self.lfs then
+        return
+    end
+    local tmp_root = self.koreader_dict_dir .. "/.zhdict_dl_tmp"
+    if isDirectory(tmp_root, self.lfs) then
+        removeTreeInside(tmp_root, self.koreader_dict_dir, self.lfs)
+    end
+end
+
+function DictMgr:fetchOfficialManifest(opts)
+    opts = opts or {}
+    local now = os.time()
+    if not opts.force_refresh and self._manifest_cache
+        and (now - (self._manifest_cache_at or 0)) < DictMgr.MANIFEST_CACHE_TTL then
+        return self._manifest_cache, nil, true
+    end
+
+    local url = opts.url or self.manifest_url or DictMgr.OFFICIAL_MANIFEST_URL
+    local req_fn = self.http_request or DictMgr.httpRequest
+    local ok, body = req_fn(url, {
+        block_timeout = opts.block_timeout or 15,
+        total_timeout = opts.total_timeout or 30,
+        allow_http = opts.allow_http,
+    })
+    if not ok then
+        return nil, tostring(body or "manifest_fetch_failed"), false
+    end
+
+    local manifest, parse_err = DictMgr.parseOfficialManifest(body, self.json_decode)
+    if not manifest then
+        return nil, parse_err or "invalid_manifest", false
+    end
+
+    self._manifest_cache = manifest
+    self._manifest_cache_at = now
+    return manifest, nil, false
+end
+
+local function isEntryUpToDate(entry, item)
+    if not entry or not item then
+        return false
+    end
+    if type(entry.source_sha256) == "string" and entry.source_sha256 ~= ""
+        and type(item.source_sha256) == "string" and item.source_sha256 ~= "" then
+        return entry.source_sha256:lower() == item.source_sha256:lower()
+    end
+    if type(entry.moe_version) == "string" and entry.moe_version ~= ""
+        and type(item.version) == "string" and item.version ~= "" then
+        return entry.moe_version == item.version
+    end
+    return true
+end
+
+function DictMgr:reconcileOfficialManifest(manifest, scanned_entries)
+    if type(manifest) ~= "table" or type(manifest.dictionaries) ~= "table" then
+        return {}
+    end
+    local scanned = scanned_entries or self:scan()
+    local items = {}
+
+    for i = 1, #manifest.dictionaries do
+        local src = manifest.dictionaries[i]
+        local ext_match = nil
+        local builtin_match = nil
+        for j = 1, #scanned do
+            local e = scanned[j]
+            local matched = (e.stem == src.stem) or (e.name == src.bookname)
+            if matched then
+                if e.is_builtin then
+                    if not builtin_match then
+                        builtin_match = e
+                    end
+                else
+                    if not ext_match or e.dir == (self.koreader_dict_dir .. "/" .. src.folder) then
+                        ext_match = e
+                    end
+                end
+            end
+        end
+
+        local primary = ext_match or builtin_match
+        local status = "not_installed"
+        local installed_version = nil
+        local installed_is_builtin = false
+        if primary then
+            installed_version = primary.moe_version
+            installed_is_builtin = (ext_match == nil and builtin_match ~= nil)
+            if isEntryUpToDate(primary, src) then
+                status = "installed"
+            else
+                status = "update_available"
+            end
+        end
+
+        local copy = {}
+        for k, v in pairs(src) do
+            copy[k] = v
+        end
+        copy.status = status
+        copy.installed_version = installed_version
+        copy.installed_entry = primary
+        copy.external_entry = ext_match
+        copy.builtin_entry = builtin_match
+        copy.installed_is_builtin = installed_is_builtin
+        items[#items + 1] = copy
+    end
+
+    return items
+end
+
+function DictMgr:findCachedUpdateForEntry(entry)
+    if type(entry) ~= "table" or not self._manifest_cache then
+        return nil
+    end
+    local reconciled = self:reconcileOfficialManifest(self._manifest_cache, { entry })
+    for i = 1, #reconciled do
+        local item = reconciled[i]
+        if item.installed_entry == entry and item.status == "update_available" then
+            return item
+        end
+    end
+    return nil
+end
+
+function DictMgr:sha256File(path)
+    if type(self.sha256_file) == "function" then
+        return self.sha256_file(path)
+    end
+    if not fileExists(path) then
+        return nil, "file_not_found"
+    end
+
+    local ok_sha, sha2 = pcall(require, "ffi/sha2")
+    if ok_sha and sha2 and type(sha2.sha256) == "function" then
+        local ok_stream, append = pcall(sha2.sha256)
+        if ok_stream and type(append) == "function" then
+            local fh, open_err = io.open(path, "rb")
+            if not fh then
+                return nil, tostring(open_err or "open_failed")
+            end
+            while true do
+                local chunk = fh:read(COPY_CHUNK_SIZE)
+                if not chunk then
+                    break
+                end
+                append(chunk)
+            end
+            fh:close()
+            local digest = append()
+            if type(digest) == "string" and #digest == 64 then
+                return digest:lower(), nil
+            end
+        end
+    end
+
+    local cmds = {
+        "sha256sum " .. shellQuote(path) .. " 2>/dev/null",
+        "shasum -a 256 " .. shellQuote(path) .. " 2>/dev/null",
+    }
+    for i = 1, #cmds do
+        local pipe = io.popen(cmds[i], "r")
+        if pipe then
+            local out = pipe:read("*a") or ""
+            pipe:close()
+            local hex = out:match("^([0-9a-fA-F]+)")
+            if hex and #hex == 64 then
+                return hex:lower(), nil
+            end
+        end
+    end
+
+    return nil, "sha256_unavailable"
+end
+
+local function normalizeArchiveEntryPath(raw_path, expected_folder)
+    if type(raw_path) ~= "string" or raw_path == "" then
+        return nil, "empty_entry_path"
+    end
+    if raw_path:sub(1, 1) == "/" or raw_path:sub(1, 1) == "\\" or raw_path:find("\\", 1, true)
+        or raw_path:find(":", 1, true) or raw_path:find("..", 1, true) then
+        return nil, "unsafe_archive_path"
+    end
+    if raw_path:sub(-1) == "/" then
+        return nil, "directory"
+    end
+    local parts = {}
+    for seg in raw_path:gmatch("[^/]+") do
+        if seg == "." or seg == ".." then
+            return nil, "unsafe_archive_path"
+        end
+        parts[#parts + 1] = seg
+    end
+    if #parts == 1 then
+        if not isAllowedArchiveFilename(parts[1]) then
+            return nil, "disallowed_archive_file"
+        end
+        return parts[1], nil
+    elseif #parts == 2 then
+        if parts[1] ~= expected_folder then
+            return nil, "unexpected_archive_folder"
+        end
+        if not isAllowedArchiveFilename(parts[2]) then
+            return nil, "disallowed_archive_file"
+        end
+        return parts[2], nil
+    end
+    return nil, "nested_archive_path"
+end
+
+function DictMgr:extractZipSafely(zip_path, target_folder_dir, expected_folder)
+    if type(self.extract_zip) == "function" then
+        return self.extract_zip(zip_path, target_folder_dir, expected_folder)
+    end
+    if not self.koreader_dict_dir or not isInsideDir(target_folder_dir, self.koreader_dict_dir)
+        or hasSymlinkComponent(target_folder_dir, self.lfs) then
+        return false, "unsafe_path"
+    end
+    local ok_mk, mk_err = mkdirRecursive(target_folder_dir, self.lfs)
+    if not ok_mk then
+        return false, mk_err or "mkdir_failed"
+    end
+
+    local ok_arc, Archiver = pcall(require, "ffi/archiver")
+    if ok_arc and Archiver and Archiver.Reader then
+        local arc = Archiver.Reader:new()
+        if not arc:open(zip_path) then
+            local err = arc.err or "archive_open_failed"
+            arc:close()
+            return false, tostring(err)
+        end
+        local extracted = 0
+        local extract_err = nil
+        for entry in arc:iterate() do
+            local mode = type(entry) == "table" and entry.mode or nil
+            if mode == "link" or mode == "symlink" then
+                extract_err = "symlink_in_archive"
+                break
+            end
+            if mode ~= "directory" and mode ~= "dir" then
+                local entry_path = type(entry) == "table" and entry.path or nil
+                local filename, path_err = normalizeArchiveEntryPath(entry_path, expected_folder)
+                if path_err ~= "directory" then
+                    if not filename then
+                        extract_err = path_err or "unsafe_archive_path"
+                        break
+                    end
+                    local dst_file = target_folder_dir .. "/" .. filename
+                    local ok_ex = arc:extractToPath(entry_path, dst_file)
+                    if not ok_ex then
+                        extract_err = tostring(arc.err or "extract_failed")
+                        break
+                    end
+                    extracted = extracted + 1
+                end
+            end
+        end
+        arc:close()
+        if extract_err then
+            return false, extract_err
+        end
+        if extracted == 0 then
+            return false, "empty_archive"
+        end
+        return true, nil, extracted
+    end
+
+    -- Fallback for non-KOReader POSIX environments (e.g. standalone LuaJIT tests)
+    local list_pipe = io.popen("unzip -Z1 " .. shellQuote(zip_path) .. " 2>/dev/null", "r")
+    if not list_pipe then
+        return false, "archiver_unavailable"
+    end
+    local listed = list_pipe:read("*a") or ""
+    list_pipe:close()
+    if listed == "" then
+        return false, "empty_or_invalid_archive"
+    end
+
+    local valid_count = 0
+    for line in listed:gmatch("[^\r\n]+") do
+        local filename, path_err = normalizeArchiveEntryPath(line, expected_folder)
+        if path_err ~= "directory" then
+            if not filename then
+                return false, path_err or "unsafe_archive_path"
+            end
+            valid_count = valid_count + 1
+        end
+    end
+    if valid_count == 0 then
+        return false, "empty_archive"
+    end
+
+    local ok_unzip = os.execute("unzip -o -qq -j " .. shellQuote(zip_path)
+        .. " -d " .. shellQuote(target_folder_dir) .. " >/dev/null 2>&1")
+    if ok_unzip ~= 0 and ok_unzip ~= true then
+        return false, "unzip_failed"
+    end
+    return true, nil, valid_count
+end
+
+function DictMgr:installOfficialDict(item, opts)
+    opts = opts or {}
+    local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
+    if type(item) ~= "table" or not isSafeSingleName(item.id)
+        or not isSafeSingleName(item.folder) or not isSafeSingleName(item.stem)
+        or type(item.url) ~= "string" or item.url == "" then
+        return false, "invalid_manifest_item"
+    end
+    if not self.koreader_dict_dir or not self.lfs then
+        return false, "missing_koreader_dict_dir"
+    end
+    if hasSymlinkComponent(self.koreader_dict_dir, self.lfs) then
+        return false, "symlink_path"
+    end
+    local ok_root, root_err = mkdirRecursive(self.koreader_dict_dir, self.lfs)
+    if not ok_root then
+        return false, root_err or "mkdir_failed"
+    end
+
+    local tmp_root = self.koreader_dict_dir .. "/.zhdict_dl_tmp"
+    local session_dir = tmp_root .. "/" .. item.id .. "_" .. tostring(os.time())
+    local zip_path = session_dir .. "/archive.zip.part"
+    local stage_dir = session_dir .. "/stage"
+    local stage_dict_dir = stage_dir .. "/" .. item.folder
+    local target_dir = self.koreader_dict_dir .. "/" .. item.folder
+    local backup_dir = tmp_root .. "/bak_" .. item.folder .. "_" .. tostring(os.time())
+
+    if self.bundled_dir and isInsideDir(target_dir, self.bundled_dir) then
+        return false, "builtin_protected"
+    end
+    if hasSymlinkComponent(target_dir, self.lfs) then
+        return false, "symlink_path"
+    end
+
+    local function cleanupSession()
+        removeTreeInside(session_dir, self.koreader_dict_dir, self.lfs)
+        if isDirEmpty(tmp_root, self.lfs) and self.lfs.rmdir then
+            pcall(self.lfs.rmdir, tmp_root)
+        end
+    end
+
+    local ok_tmp, tmp_err = mkdirRecursive(session_dir, self.lfs)
+    if not ok_tmp then
+        return false, tmp_err or "mkdir_failed"
+    end
+
+    if on_progress then
+        local cont = on_progress("downloading", 0, item.zip_size_bytes or 0)
+        if cont == false then
+            cleanupSession()
+            return false, "cancelled"
+        end
+    end
+
+    local req_fn = self.http_request or DictMgr.httpRequest
+    local ok_dl, dl_res = req_fn(item.url, {
+        dest_path = zip_path,
+        expected_size = item.zip_size_bytes or 0,
+        allow_http = opts.allow_http,
+        on_progress = on_progress and function(downloaded, total)
+            return on_progress("downloading", downloaded, total)
+        end or nil,
+    })
+    if not ok_dl then
+        cleanupSession()
+        return false, tostring(dl_res or "download_failed")
+    end
+
+    if on_progress then
+        on_progress("verifying", item.zip_size_bytes or 0, item.zip_size_bytes or 0)
+    end
+
+    if type(item.zip_size_bytes) == "number" and item.zip_size_bytes > 0 then
+        local actual_size = fileSize(zip_path, self.lfs)
+        if actual_size ~= item.zip_size_bytes then
+            cleanupSession()
+            return false, "size_mismatch"
+        end
+    end
+
+    if type(item.zip_sha256) == "string" and #item.zip_sha256 == 64 then
+        local actual_sha, sha_err = self:sha256File(zip_path)
+        if not actual_sha then
+            cleanupSession()
+            return false, sha_err or "sha256_failed"
+        end
+        if actual_sha:lower() ~= item.zip_sha256:lower() then
+            cleanupSession()
+            return false, "checksum_mismatch"
+        end
+    end
+
+    if on_progress then
+        on_progress("extracting", 0, 0)
+    end
+
+    local ok_ex, ex_err = self:extractZipSafely(zip_path, stage_dict_dir, item.folder)
+    if not ok_ex then
+        cleanupSession()
+        return false, ex_err or "extract_failed"
+    end
+
+    local staged_ifo = stage_dict_dir .. "/" .. item.stem .. ".ifo"
+    local has_idx = fileExists(stage_dict_dir .. "/" .. item.stem .. ".idx")
+        or fileExists(stage_dict_dir .. "/" .. item.stem .. ".idx.gz")
+    local has_dict = fileExists(stage_dict_dir .. "/" .. item.stem .. ".dict.dz")
+        or fileExists(stage_dict_dir .. "/" .. item.stem .. ".dict")
+    local has_usage = fileExists(stage_dict_dir .. "/" .. DictMgr.USAGE_INSTRUCTIONS_FILE)
+    if not fileExists(staged_ifo) or not has_idx or not has_dict or not has_usage then
+        cleanupSession()
+        return false, "incomplete_dictionary_package"
+    end
+
+    if on_progress then
+        on_progress("installing", 0, 0)
+    end
+
+    local backed_up = false
+    if isDirectory(target_dir, self.lfs) then
+        local ok_bak, bak_err = os.rename(target_dir, backup_dir)
+        if not ok_bak then
+            cleanupSession()
+            return false, tostring(bak_err or "backup_failed")
+        end
+        backed_up = true
+    end
+
+    local ok_swap, swap_err = os.rename(stage_dict_dir, target_dir)
+    if not ok_swap then
+        if backed_up then
+            os.rename(backup_dir, target_dir)
+        end
+        cleanupSession()
+        return false, tostring(swap_err or "install_swap_failed")
+    end
+
+    if backed_up then
+        removeTreeInside(backup_dir, self.koreader_dict_dir, self.lfs)
+    end
+    cleanupSession()
+
+    local bookname = self:parseIfoBookname(target_dir .. "/" .. item.stem .. ".ifo", item.bookname or item.stem)
+    return true, {
+        id = item.id,
+        dir = target_dir,
+        folder = item.folder,
+        stem = item.stem,
+        bookname = bookname,
+        version = item.version,
+    }
 end
 
 function DictMgr.downloadCatalogDict(reader_dict, raw_entry)
