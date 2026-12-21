@@ -1448,6 +1448,412 @@ function ZhDictWindow:confirmRemoveCopiedBundledDictionary(entry)
     }
 end
 
+function ZhDictWindow:getActiveLocaleKey()
+    local opts = self.get_options and self.get_options() or {}
+    local override = opts.ui_lang
+    if override == "en" or override == "zh_TW" or override == "zh_CN"
+        or override == "ja" or override == "ko" then
+        return override
+    end
+    if G_reader_settings and G_reader_settings.readSetting then
+        local lang = G_reader_settings:readSetting("language")
+        if type(lang) == "string" then
+            if lang:find("^zh_TW") or lang:find("^zh_HK") or lang:find("^zh_Hant") then
+                return "zh_TW"
+            elseif lang:find("^zh_CN") or lang:find("^zh_SG") or lang:find("^zh_Hans") then
+                return "zh_CN"
+            elseif lang:find("^ja") then
+                return "ja"
+            elseif lang:find("^ko") then
+                return "ko"
+            elseif lang:find("^en") then
+                return "en"
+            end
+        end
+    end
+    return "zh_TW"
+end
+
+function ZhDictWindow:formatDownloadError(err)
+    local code = tostring(err or "unknown")
+    if code == "cancelled" then
+        return self:t("Download cancelled.")
+    elseif code == "checksum_mismatch" or code == "size_mismatch" then
+        return self:t("The downloaded file was incomplete or corrupted. Please try again.")
+    elseif code == "incomplete_dictionary_package" then
+        return self:t("The dictionary package is missing required files. Please try again later.")
+    elseif code == "network_unavailable" or code == "https_unavailable" or code == "http_unavailable" then
+        return self:t("Network download is unavailable on this device.")
+    elseif code == "archiver_unavailable" then
+        return self:t("Archive extraction is unavailable on this KOReader build.")
+    elseif code == "http_404" then
+        return self:t("Dictionary file not found on server. Tap Check for updates and try again.")
+    elseif code:find("^http_") then
+        return string.format(self:t("Server returned error (%s). Please try again later."), code)
+    end
+    return string.format(self:t("Operation failed: %s"), code)
+end
+
+function ZhDictWindow:runWithNetwork(task_fn)
+    local ok_net, NetworkMgr = pcall(require, "ui/network/manager")
+    if ok_net and NetworkMgr and type(NetworkMgr.runWhenOnline) == "function" then
+        NetworkMgr:runWhenOnline(task_fn)
+    else
+        UIManager:nextTick(task_fn)
+    end
+end
+
+function ZhDictWindow:openOfficialDownloads(opts)
+    opts = opts or {}
+    self:closeInlineKeyboard()
+    if not self.dict_mgr or not self.dict_mgr.fetchOfficialManifest then
+        self:openCuratedDownloads("all", 1)
+        return
+    end
+
+    local cached = self.dict_mgr.getCachedOfficialManifest and self.dict_mgr:getCachedOfficialManifest() or nil
+    if cached and not opts.force_refresh then
+        self:showOfficialDownloadsDialog(cached, nil, opts)
+        return
+    end
+
+    local function doFetch()
+        local ok_trap, Trapper = pcall(require, "ui/trapper")
+        local ok_info, InfoMessage = pcall(require, "ui/widget/infomessage")
+        local can_trap = ok_trap and Trapper and type(Trapper.wrap) == "function"
+            and type(Trapper.dismissableRunInSubprocess) == "function"
+            and ok_info and InfoMessage
+        if can_trap then
+            Trapper:wrap(function()
+                local completed, manifest, err = Trapper:dismissableRunInSubprocess(function()
+                    return self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
+                end, InfoMessage:new{
+                    text = self:t("Checking available dictionaries..."),
+                })
+                if not completed then
+                    self:showOfficialDownloadsDialog(cached, "cancelled", opts)
+                    return
+                end
+                if manifest then
+                    if self.dict_mgr.setCachedOfficialManifest then
+                        self.dict_mgr:setCachedOfficialManifest(manifest)
+                    end
+                    self:showOfficialDownloadsDialog(manifest, nil, opts)
+                else
+                    self:showOfficialDownloadsDialog(cached, err or "network_error", opts)
+                end
+            end)
+        else
+            local manifest, err = self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
+            if manifest then
+                self:showOfficialDownloadsDialog(manifest, nil, opts)
+            else
+                self:showOfficialDownloadsDialog(cached, err or "network_error", opts)
+            end
+        end
+    end
+
+    self:runWithNetwork(doFetch)
+end
+
+function ZhDictWindow:showOfficialDownloadsDialog(manifest, fetch_err, opts)
+    opts = opts or {}
+    local sizes = self:getFontSizes()
+    local btn_fs = math.min(sizes.ui_px, 21)
+    local locale = self:getActiveLocaleKey()
+    local dlg
+
+    local tab_row = {
+        {
+            text = "✓ " .. self:t("Chinese Dictionaries"),
+            font_size = math.min(btn_fs, 20),
+            callback = function()
+                UIManager:close(dlg)
+                self:showOfficialDownloadsDialog(manifest, nil, opts)
+            end,
+        },
+        {
+            text = self:t("More Languages"),
+            font_size = math.min(btn_fs, 20),
+            callback = function()
+                UIManager:close(dlg)
+                self:openCuratedDownloads("all", 1)
+            end,
+        },
+    }
+
+    local rows = { tab_row }
+
+    if fetch_err and not manifest then
+        local msg = (fetch_err == "cancelled")
+            and self:t("Update check cancelled. Tap Retry when you are ready.")
+            or self:t("Could not load the dictionary list. Connect to Wi-Fi and tap Retry.")
+        rows[#rows + 1] = {
+            {
+                text = msg,
+                enabled = false,
+                font_size = math.min(sizes.banner_px, 19),
+            },
+        }
+        rows[#rows + 1] = {
+            {
+                text = self:t("Retry"),
+                font_size = btn_fs,
+                callback = function()
+                    UIManager:close(dlg)
+                    self:openOfficialDownloads({
+                        force_refresh = true,
+                        from_empty_home = opts.from_empty_home,
+                    })
+                end,
+            },
+            {
+                text = self:t("Import guide"),
+                font_size = btn_fs,
+                callback = function()
+                    UIManager:close(dlg)
+                    self:openDictGuide(not opts.from_empty_home)
+                end,
+            },
+        }
+    else
+        local scanned = self.dict_mgr:scan()
+        self._dictionary_scan_cache = scanned
+        local items = self.dict_mgr:reconcileOfficialManifest(manifest, scanned)
+
+        if #items == 0 then
+            rows[#rows + 1] = {
+                {
+                    text = self:t("No official dictionaries are currently listed."),
+                    enabled = false,
+                    font_size = math.min(sizes.banner_px, 18),
+                },
+            }
+        else
+            for i = 1, #items do
+                local item = items[i]
+                local title = self.dict_mgr.localizedManifestField(item.title_i18n, locale, item.bookname)
+                local summary = self.dict_mgr.localizedManifestField(item.summary_i18n, locale, "")
+                local status_text
+                if item.status == "update_available" then
+                    status_text = self:t("Update available")
+                elseif item.status == "installed" then
+                    status_text = self:t("Installed")
+                else
+                    status_text = self:t("Download")
+                end
+                local line1 = (item.recommended and "★ " or "") .. title .. "  [" .. status_text .. "]"
+                local meta_parts = {}
+                if summary ~= "" then
+                    meta_parts[#meta_parts + 1] = summary
+                end
+                if item.wordcount and item.wordcount > 0 and self.dict_mgr.formatEntryCount then
+                    meta_parts[#meta_parts + 1] = self.dict_mgr.formatEntryCount(item.wordcount) .. self:t(" entries")
+                end
+                if item.zip_size_bytes and item.zip_size_bytes > 0 and self.dict_mgr.formatSize then
+                    meta_parts[#meta_parts + 1] = self.dict_mgr.formatSize(item.zip_size_bytes)
+                end
+                local label = (#meta_parts > 0) and (line1 .. "\n" .. table.concat(meta_parts, " · ")) or line1
+                rows[#rows + 1] = {
+                    {
+                        text = label,
+                        align = "left",
+                        font_size = math.min(btn_fs, 20),
+                        callback = function()
+                            UIManager:close(dlg)
+                            self:openOfficialDictConfirm(item, opts)
+                        end,
+                    },
+                }
+            end
+        end
+    end
+
+    rows[#rows + 1] = {
+        {
+            text = self:t("Check for updates"),
+            font_size = btn_fs,
+            callback = function()
+                UIManager:close(dlg)
+                self:openOfficialDownloads({
+                    force_refresh = true,
+                    from_empty_home = opts.from_empty_home,
+                })
+            end,
+        },
+        {
+            text = self:t("Close"),
+            font_size = btn_fs,
+            callback = function()
+                UIManager:close(dlg)
+                if not opts.from_empty_home then
+                    self:openDictionaryPicker(true)
+                end
+            end,
+        },
+    }
+
+    dlg = ButtonDialog:new{
+        title = self:t("Download Dictionaries"),
+        buttons = rows,
+    }
+    UIManager:show(dlg)
+end
+
+function ZhDictWindow:openOfficialDictConfirm(item, opts)
+    opts = opts or {}
+    local locale = self:getActiveLocaleKey()
+    local title = self.dict_mgr.localizedManifestField(item.title_i18n, locale, item.bookname)
+    local summary = self.dict_mgr.localizedManifestField(item.summary_i18n, locale, "")
+    local size_str = (item.zip_size_bytes and item.zip_size_bytes > 0)
+        and self.dict_mgr.formatSize(item.zip_size_bytes) or ""
+
+    local header
+    local ok_label
+    if item.status == "update_available" then
+        header = string.format(self:t('Update "%s"?'), title)
+        ok_label = self:t("Update now")
+    elseif item.status == "installed" then
+        header = string.format(self:t('Re-download "%s"?'), title)
+        ok_label = self:t("Re-download")
+    else
+        header = string.format(self:t('Download "%s"?'), title)
+        ok_label = self:t("Download now")
+    end
+
+    local lines = { header, "" }
+    if summary ~= "" then
+        lines[#lines + 1] = summary
+    end
+    if item.wordcount and item.wordcount > 0 then
+        lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("Entries"), tostring(item.wordcount))
+    end
+    if size_str ~= "" then
+        lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("Download size"), size_str)
+    end
+    if item.status == "update_available" and item.installed_version and item.installed_version ~= "" then
+        lines[#lines + 1] = string.format(
+            self:t("%s: %s → %s"),
+            self:t("Data version"),
+            item.installed_version,
+            item.version or ""
+        )
+    elseif item.version and item.version ~= "" then
+        lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("Data version"), item.version)
+    end
+    if item.license and item.license ~= "" then
+        lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("License"), item.license)
+    end
+    lines[#lines + 1] = ""
+    if item.status == "update_available" then
+        lines[#lines + 1] = self:t("Your existing dictionary is kept safely until the new version is verified.")
+    else
+        lines[#lines + 1] = self:t("Requires Wi-Fi to download. Works completely offline afterward.")
+    end
+
+    self:showConfirm{
+        text = table.concat(lines, "\n"),
+        ok_text = ok_label,
+        cancel_text = self:t("Cancel"),
+        ok_callback = function()
+            self:startOfficialDictDownload(item, opts)
+        end,
+        cancel_callback = function()
+            if opts.return_to_details then
+                self:openDictionaryPicker(true)
+            else
+                self:openOfficialDownloads({ from_empty_home = opts.from_empty_home })
+            end
+        end,
+    }
+end
+
+function ZhDictWindow:startOfficialDictDownload(item, opts)
+    opts = opts or {}
+    local locale = self:getActiveLocaleKey()
+    local title = self.dict_mgr.localizedManifestField(item.title_i18n, locale, item.bookname)
+    local size_str = (item.zip_size_bytes and item.zip_size_bytes > 0)
+        and self.dict_mgr.formatSize(item.zip_size_bytes) or ""
+
+    local function finishDownload(ok, res)
+        if self.dict_mgr and self.dict_mgr.cleanupDownloadTmp then
+            self.dict_mgr:cleanupDownloadTmp()
+        end
+        if not ok then
+            self:showInfo(self:formatDownloadError(res), 4)
+            if not opts.return_to_details then
+                self:openOfficialDownloads({ from_empty_home = opts.from_empty_home })
+            end
+            return
+        end
+
+        if self.backend then
+            if self.backend.clearCache then
+                self.backend:clearCache()
+            end
+            self.backend:listDictionaries(true)
+        end
+        self._dictionary_scan_cache = nil
+        self._builtin_dict_names = nil
+        self:rebuildUI()
+
+        local done_msg = string.format(self:t('"%s" is ready to use offline!'), title)
+        self:showConfirm{
+            text = done_msg,
+            ok_text = self:t("Start searching"),
+            cancel_text = self:t("Download more"),
+            ok_callback = function()
+                self.view_mode = "home"
+                self:rebuildUI()
+            end,
+            cancel_callback = function()
+                self:openOfficialDownloads({ from_empty_home = opts.from_empty_home })
+            end,
+        }
+    end
+
+    local function runDownload()
+        local progress_msg
+        if size_str ~= "" then
+            progress_msg = string.format(
+                self:t('Downloading "%s" (%s)...\nTap to cancel. Please keep Wi-Fi connected.'),
+                title,
+                size_str
+            )
+        else
+            progress_msg = string.format(
+                self:t('Downloading "%s"...\nTap to cancel. Please keep Wi-Fi connected.'),
+                title
+            )
+        end
+
+        local ok_trap, Trapper = pcall(require, "ui/trapper")
+        local ok_info, InfoMessage = pcall(require, "ui/widget/infomessage")
+        local can_trap = ok_trap and Trapper and type(Trapper.wrap) == "function"
+            and type(Trapper.dismissableRunInSubprocess) == "function"
+            and ok_info and InfoMessage
+        if can_trap then
+            Trapper:wrap(function()
+                local completed, ok, res = Trapper:dismissableRunInSubprocess(function()
+                    return self.dict_mgr:installOfficialDict(item)
+                end, InfoMessage:new{
+                    text = progress_msg,
+                })
+                if not completed then
+                    finishDownload(false, "cancelled")
+                else
+                    finishDownload(ok, res)
+                end
+            end)
+        else
+            local ok, res = self.dict_mgr:installOfficialDict(item)
+            finishDownload(ok, res)
+        end
+    end
+
+    self:runWithNetwork(runDownload)
+end
+
 function ZhDictWindow:openCuratedDownloads(category, page)
     self:closeInlineKeyboard()
     if not self.dict_mgr or not self.dict_mgr.loadCuratedCatalog then
@@ -1593,6 +1999,16 @@ function ZhDictWindow:openCuratedDownloads(category, page)
             callback = function()
                 UIManager:close(dlg)
                 self:openCuratedDownloads(cur_cat, cur_page + 1)
+            end,
+        }
+    end
+    if self.dict_mgr and self.dict_mgr.fetchOfficialManifest then
+        nav_row[#nav_row + 1] = {
+            text = self:t("Chinese Dictionaries"),
+            font_size = btn_fs,
+            callback = function()
+                UIManager:close(dlg)
+                self:openOfficialDownloads()
             end,
         }
     end
@@ -1745,6 +2161,17 @@ function ZhDictWindow:openDictionaryDetails(dict_name, builtin_entry, external_e
             end,
         } }
     elseif external_entry then
+        local cached_update = self.dict_mgr and self.dict_mgr.findCachedUpdateForEntry
+            and self.dict_mgr:findCachedUpdateForEntry(external_entry) or nil
+        if cached_update then
+            buttons[#buttons + 1] = { {
+                text = string.format(self:t("Update dictionary (%s)"), cached_update.version or ""),
+                callback = function()
+                    UIManager:close(details)
+                    self:openOfficialDictConfirm(cached_update, { return_to_details = true })
+                end,
+            } }
+        end
         buttons[#buttons + 1] = { {
             text = self:t("Delete external dictionary"),
             callback = function()
@@ -1815,7 +2242,11 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
                 text = self:t("Download curated dictionaries"),
                 callback = function()
                     UIManager:close(picker)
-                    self:openCuratedDownloads("all", 1)
+                    if self.dict_mgr and self.dict_mgr.fetchOfficialManifest then
+                        self:openOfficialDownloads()
+                    else
+                        self:openCuratedDownloads("all", 1)
+                    end
                 end,
             },
         }
@@ -1868,13 +2299,17 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
         },
     }
 
-    if self.dict_mgr and self.dict_mgr.loadCuratedCatalog then
+    if self.dict_mgr and (self.dict_mgr.fetchOfficialManifest or self.dict_mgr.loadCuratedCatalog) then
         rows[#rows + 1] = {
             {
                 text = self:t("Download curated dictionaries"),
                 callback = function()
                     UIManager:close(picker)
-                    self:openCuratedDownloads("all", 1)
+                    if self.dict_mgr.fetchOfficialManifest then
+                        self:openOfficialDownloads()
+                    else
+                        self:openCuratedDownloads("all", 1)
+                    end
                 end,
             },
         }
@@ -2721,12 +3156,10 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
     if #installed == 0 then
         self.welcome_quick_words = nil
         self.home_chips = {}
-        local empty_text = self:t("No StarDict dictionaries found in data/dict.")
+        local empty_text = self:t("No dictionaries yet. Download a free dictionary to start searching offline.")
         if self.dict_mgr and self.dict_mgr.hasBundledMoedict
             and self.dict_mgr:hasBundledMoedict() then
             empty_text = self:t("Bundled Moedict: 161k entries, with pronunciation, definitions, examples, synonyms and antonyms. Ready to use offline.")
-        elseif isAndroidDevice() then
-            empty_text = self:t("No dictionaries found. The plugin will scan the built-in plugin dictionaries and KOReader data/dict directories.")
         end
         local empty_msg = TextBoxWidget:new{
             text = empty_text,
@@ -2736,27 +3169,76 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             alignment = "center",
         }
         items[#items + 1] = empty_msg
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(18) }
-        if isAndroidDevice() then
-            local android_search_button = Button:new{
-                text = self:t("Tap to search"),
-                text_font_face = ui_face_name,
-                text_font_size = sizes.ui_px,
-                width = math.max(Screen:scaleBySize(180), math.floor(inner_w * 0.72)),
-                height = math.max(Screen:scaleBySize(48), sizes.ui_px + Screen:scaleBySize(22)),
-                bordersize = Screen:scaleBySize(1),
-                margin = 0,
-                padding_v = Screen:scaleBySize(10),
-                padding_h = Screen:scaleBySize(12),
-                show_parent = self,
-                callback = function()
-                    self:openSearchInput("")
-                end,
-            }
-            items[#items + 1] = android_search_button
-            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(18) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(22) }
+
+        local can_official_dl = self.dict_mgr and self.dict_mgr.fetchOfficialManifest ~= nil
+        local cta_w = math.max(Screen:scaleBySize(220), math.floor(inner_w * 0.88))
+        local cta_icon_w = Screen:scaleBySize(22)
+        local cta_gap = Screen:scaleBySize(10)
+        local cta_text_w = math.max(1, cta_w - Screen:scaleBySize(32) - cta_icon_w - cta_gap)
+        local primary_btn = Button:new{
+            text = self:t("Download official Chinese dictionaries"),
+            text_font_face = ui_face_name,
+            text_font_size = sizes.ui_px,
+            text_font_bold = true,
+            width = cta_w - Screen:scaleBySize(16),
+            max_width = cta_text_w,
+            bordersize = 0,
+            padding_v = Screen:scaleBySize(12),
+            padding_h = Screen:scaleBySize(8),
+            margin = 0,
+            show_parent = self,
+            callback = function()
+                if can_official_dl then
+                    self:openOfficialDownloads({ from_empty_home = true })
+                else
+                    self:openCuratedDownloads("all", 1)
+                end
+            end,
+        }
+        if primary_btn.label_container and primary_btn.label_widget then
+            local ok_ic, dl_icon = pcall(function()
+                return IconWidget:new{
+                    icon = "plus",
+                    width = cta_icon_w,
+                    height = cta_icon_w,
+                    alpha = true,
+                }
+            end)
+            if ok_ic and dl_icon then
+                primary_btn.label_container[1] = HorizontalGroup:new{
+                    align = "center",
+                    dl_icon,
+                    HorizontalSpan:new{ width = cta_gap },
+                    primary_btn.label_widget,
+                }
+            end
         end
-        local help_btn = FrameContainer:new{
+        local primary_card = FrameContainer:new{
+            radius = Screen:scaleBySize(16),
+            bordersize = Screen:scaleBySize(2),
+            color = Blitbuffer.COLOR_BLACK,
+            background = Blitbuffer.COLOR_WHITE,
+            padding_top = Screen:scaleBySize(4),
+            padding_bottom = Screen:scaleBySize(4),
+            padding_left = Screen:scaleBySize(8),
+            padding_right = Screen:scaleBySize(8),
+            margin = 0,
+            primary_btn,
+        }
+        items[#items + 1] = primary_card
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        items[#items + 1] = TextBoxWidget:new{
+            text = self:t("Free MOE dictionaries · works offline after download"),
+            face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            width = inner_w,
+            alignment = "center",
+        }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(20) }
+
+        local pill_max_w = math.max(1, math.floor(inner_w * 0.42))
+        local more_langs_btn = FrameContainer:new{
             radius = Screen:scaleBySize(18),
             bordersize = Screen:scaleBySize(1),
             color = Blitbuffer.COLOR_DARK_GRAY,
@@ -2767,21 +3249,21 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             padding_right = Screen:scaleBySize(12),
             margin = 0,
             Button:new{
-                text = self:t("Help & add dictionaries"),
+                text = self:t("More Languages"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
-                max_width = math.max(1, math.floor(inner_w * 0.48)),
+                max_width = pill_max_w,
                 bordersize = 0,
                 padding_v = Screen:scaleBySize(8),
                 padding_h = Screen:scaleBySize(4),
                 margin = 0,
                 show_parent = self,
                 callback = function()
-                    self:openDictGuide()
+                    self:openCuratedDownloads("all", 1)
                 end,
             },
         }
-        local refresh_btn = FrameContainer:new{
+        local guide_pill_btn = FrameContainer:new{
             radius = Screen:scaleBySize(18),
             bordersize = Screen:scaleBySize(1),
             color = Blitbuffer.COLOR_GRAY,
@@ -2792,18 +3274,17 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             padding_right = Screen:scaleBySize(12),
             margin = 0,
             Button:new{
-                text = self:t("Refresh"),
+                text = self:t("Import guide"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
-                max_width = math.max(1, math.floor(inner_w * 0.48)),
+                max_width = pill_max_w,
                 bordersize = 0,
                 padding_v = Screen:scaleBySize(8),
                 padding_h = Screen:scaleBySize(4),
                 margin = 0,
                 show_parent = self,
                 callback = function()
-                    self.backend:listDictionaries(true)
-                    self:rebuildUI()
+                    self:openDictGuide()
                 end,
             },
         }
@@ -2811,10 +3292,25 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             dimen = Geom:new{ w = inner_w, h = Screen:scaleBySize(48) },
             HorizontalGroup:new{
                 align = "center",
-                help_btn,
+                more_langs_btn,
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
-                refresh_btn,
+                guide_pill_btn,
             },
+        }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        items[#items + 1] = Button:new{
+            text = self:t("Refresh"),
+            text_font_face = ui_face_name,
+            text_font_size = math.min(sizes.banner_px, 19),
+            bordersize = 0,
+            padding_v = Screen:scaleBySize(6),
+            padding_h = Screen:scaleBySize(12),
+            margin = 0,
+            show_parent = self,
+            callback = function()
+                self.backend:listDictionaries(true)
+                self:rebuildUI()
+            end,
         }
     else
         local search_pill = self:buildInlineSearchPill(inner_w, sizes, ui_face_name, "", 24)

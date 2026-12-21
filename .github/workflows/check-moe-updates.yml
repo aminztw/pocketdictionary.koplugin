@@ -1,0 +1,77 @@
+name: Check MOE Dictionary Updates
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Check MOE dictionary index for updates
+        id: check
+        run: |
+          python3 tools/check_moe_updates.py \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-out /tmp/moe-update-summary.md
+
+      - name: Apply updates and verify all 4 datasets build cleanly
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          python3 tools/check_moe_updates.py \
+            --apply \
+            --summary-out /tmp/moe-update-summary.md
+          python3 tools/build_moe_official_stardict.py --dataset all --output-root /tmp/moe-verify-dicts
+          python3 -m py_compile tools/*.py
+          python3 -m unittest -v tools/test_moe_tools.py
+
+      - name: Create or update PR for MOE dictionary updates
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="chore/moe-dicts-update"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add tools/moe_datasets.json DICTIONARY_CREDITS.md
+
+          if git diff --cached --quiet; then
+            echo "No staged changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore: update MOE official dictionary versions"
+          git push --force origin "${BRANCH}"
+
+          {
+            echo "## MOE Official Dictionary Update"
+            echo ""
+            cat /tmp/moe-update-summary.md
+            echo ""
+            echo "Verified with:"
+            echo "- \`python3 tools/build_moe_official_stardict.py --dataset all\`"
+            echo "- \`python3 -m py_compile tools/*.py\`"
+            echo "- \`python3 -m unittest -v tools/test_moe_tools.py\`"
+          } > /tmp/pr-body.md
+
+          PR_NUM=$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')
+          if [ -n "${PR_NUM}" ]; then
+            gh pr edit "${PR_NUM}" \
+              --title "chore: update MOE official dictionary versions" \
+              --body-file /tmp/pr-body.md
+          else
+            gh pr create \
+              --base main \
+              --head "${BRANCH}" \
+              --title "chore: update MOE official dictionary versions" \
+              --body-file /tmp/pr-body.md
+          fi

@@ -13,6 +13,7 @@ import hashlib
 import gzip
 import html
 import io
+import json
 import pathlib
 import re
 import struct
@@ -22,7 +23,10 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 
-from build_moedict_stardict import ascii_lower_bytes, atomic_write, write_dictzip
+try:
+    from build_moedict_stardict import ascii_lower_bytes, atomic_write, write_dictzip
+except ImportError:
+    from tools.build_moedict_stardict import ascii_lower_bytes, atomic_write, write_dictzip
 
 NS = {
     "s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
@@ -35,72 +39,8 @@ UNICODE_ESCAPE_RE = re.compile(r"\\u([0-9A-Fa-f]{4})")
 UNICODE_32_ESCAPE_RE = re.compile(r"\\U([0-9A-Fa-f]{8})")
 MINI_RUBY_RE = re.compile(r"([\u3400-\u4DBF\u4E00-\u9FFF々〇]+)([\u3105-\u312Fˊˇˋ˙]+)")
 
-DATASETS = {
-    "mini": {
-        "version": "2019_20260929",
-        "url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/download/dict_mini_2019_20260929.zip"
-        ),
-        "zip_member": "dict_mini_2019_20260929.xlsx",
-        "bookname": "教育部國語小字典",
-        "dictionary": "moedict-mini",
-        "headword": "單字",
-        "edition": "臺灣學術網路第四版（中華民國110年7月）",
-        "usage_url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/minidict_10312.odt"
-        ),
-    },
-    "concised": {
-        "version": "2014_20260929",
-        "url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/download/dict_concised_2014_20260929.zip"
-        ),
-        "zip_member": "dict_concised_2014_20260929.xlsx",
-        "bookname": "教育部國語辭典簡編本",
-        "dictionary": "moedict-concised",
-        "headword": "字詞名",
-        "edition": "臺灣學術網路第三版（中華民國110年11月）",
-        "usage_url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/conciseddict_10312.odt"
-        ),
-    },
-    "revised": {
-        "version": "2015_20260929",
-        "url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/download/dict_revised_2015_20260929.zip"
-        ),
-        "zip_member": "dict_revised_2015_20260929.xlsx",
-        "bookname": "教育部重編國語辭典修訂本（萌典）",
-        "dictionary": "moedict",
-        "headword": "字詞名",
-        "edition": "臺灣學術網路第六版（中華民國110年11月）",
-        "usage_url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/reviseddict_10312.odt"
-        ),
-    },
-    "idioms": {
-        "version": "2020_20260929",
-        "url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/download/dict_idioms_2020_20260929.zip"
-        ),
-        "zip_member": "dict_idioms_2020_20260929.xlsx",
-        "bookname": "教育部成語典",
-        "dictionary": "moedict-idioms",
-        "headword": "成語",
-        "edition": "臺灣學術網路版",
-        "usage_url": (
-            "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/"
-            "respub/idiomsdict_10409.odt"
-        ),
-    },
-}
+DATASETS_PATH = pathlib.Path(__file__).with_name("moe_datasets.json")
+DATASETS = json.loads(DATASETS_PATH.read_text(encoding="utf-8"))
 
 
 def column_index(ref: str) -> int:

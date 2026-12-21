@@ -2130,6 +2130,446 @@ describe("zhdict dictionary manager", function()
         assert.is_true(ok_dl)
         assert.are.equal(raw[5], called_with)
     end)
+
+    it("parses official manifest, reconciles local IFO versions, verifies SHA-256, and installs/upgrades atomically", function()
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local tmp = ".zhdict_official_dl_test_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "'")
+
+        local function shQuote(s)
+            return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+        end
+
+        local function writeFile(path, content)
+            local fh = assert(io.open(path, "wb"))
+            fh:write(content)
+            fh:close()
+        end
+
+        local function readFile(path)
+            local fh = io.open(path, "rb")
+            if not fh then return nil end
+            local data = fh:read("*a")
+            fh:close()
+            return data
+        end
+
+        local function commandOutput(command)
+            local fh = assert(io.popen(command, "r"))
+            local output = fh:read("*a")
+            fh:close()
+            return output
+        end
+
+        local function commandSucceeded(command)
+            return commandOutput(command .. " >/dev/null 2>&1 && printf success") == "success"
+        end
+
+        local fake_lfs = {
+            currentdir = function() return tmp end,
+            attributes = function(path, field)
+                local qp = shQuote(path)
+                if field == "mode" then
+                    return commandOutput(
+                        "if test -d " .. qp .. " 2>/dev/null; then printf directory; "
+                            .. "elif test -f " .. qp .. " 2>/dev/null; then printf file; fi"
+                    ):match("^%S+$")
+                elseif field == "size" then
+                    local fh = io.popen("wc -c < " .. qp .. " 2>/dev/null", "r")
+                    if not fh then return nil end
+                    local line = fh:read("*l")
+                    fh:close()
+                    return line and tonumber(line:match("%d+")) or nil
+                end
+                return nil
+            end,
+            symlinkattributes = function(path, field)
+                local qp = shQuote(path)
+                if field == "mode" and commandSucceeded("test -L " .. qp) then
+                    return "link"
+                end
+                if commandSucceeded("test -d " .. qp) then
+                    return "directory"
+                elseif commandSucceeded("test -f " .. qp) then
+                    return "file"
+                end
+                return nil
+            end,
+            dir = function(path)
+                local fh = io.popen("ls -A " .. shQuote(path) .. " 2>/dev/null", "r")
+                local items = {}
+                if fh then
+                    for line in fh:lines() do
+                        items[#items + 1] = line
+                    end
+                    fh:close()
+                end
+                local i = 0
+                return function()
+                    i = i + 1
+                    return items[i]
+                end
+            end,
+            mkdir = function(path) return commandSucceeded("mkdir " .. shQuote(path)) end,
+            rmdir = function(path) return commandSucceeded("rmdir " .. shQuote(path)) end,
+        }
+
+        local ok, err = pcall(function()
+            local data_dict = tmp .. "/koreader/data/dict"
+            local fixture_src = tmp .. "/fixtures"
+            os.execute("mkdir -p " .. shQuote(data_dict) .. " " .. shQuote(fixture_src))
+
+            local function buildZipFixture(zip_name, folder, files)
+                local build_root = fixture_src .. "/build_" .. zip_name
+                local folder_dir = build_root .. "/" .. folder
+                os.execute("rm -rf " .. shQuote(build_root) .. " && mkdir -p " .. shQuote(folder_dir))
+                for fname, content in pairs(files) do
+                    writeFile(folder_dir .. "/" .. fname, content)
+                end
+                local zip_out = fixture_src .. "/" .. zip_name .. ".zip"
+                assert(commandSucceeded(
+                    "cd " .. shQuote(build_root) .. " && zip -qr " .. shQuote("../" .. zip_name .. ".zip")
+                        .. " " .. shQuote(folder)
+                ), "zip command failed")
+                return zip_out
+            end
+
+            local sha_v1 = string.rep("a", 64)
+            local sha_v2 = string.rep("b", 64)
+
+            local zip_v1 = buildZipFixture("mini_v1", "moedict-mini", {
+                ["moedict_mini.ifo"] = "StarDict's dict ifo file\nversion=2.4.2\nwordcount=4311\nbookname=教育部國語小字典\ndescription=教育部國語小字典；臺灣學術網路第四版；資料版 2019_20260929；來源 SHA-256：" .. sha_v1 .. "\n",
+                ["moedict_mini.idx"] = "idx_v1",
+                ["moedict_mini.dict.dz"] = "dz_v1",
+                ["MOE_USAGE_INSTRUCTIONS.odt"] = "official_usage_v1",
+            })
+            local zip_v2 = buildZipFixture("mini_v2", "moedict-mini", {
+                ["moedict_mini.ifo"] = "StarDict's dict ifo file\nversion=2.4.2\nwordcount=4350\nbookname=教育部國語小字典\ndescription=教育部國語小字典；臺灣學術網路第四版；資料版 2019_20270301；來源 SHA-256：" .. sha_v2 .. "\n",
+                ["moedict_mini.idx"] = "idx_v2",
+                ["moedict_mini.dict.dz"] = "dz_v2",
+                ["MOE_USAGE_INSTRUCTIONS.odt"] = "official_usage_v2",
+            })
+            local zip_incomplete = buildZipFixture("mini_incomplete", "moedict-mini", {
+                ["moedict_mini.ifo"] = "StarDict's dict ifo file\nbookname=教育部國語小字典\n",
+                ["moedict_mini.idx"] = "idx_inc",
+                ["moedict_mini.dict.dz"] = "dz_inc",
+            })
+
+            local url_map = {}
+            local manifest_fetch_count = 0
+            local current_manifest_obj = nil
+
+            local mgr = DictMgr:new{
+                plugin_dir = tmp .. "/plugin",
+                koreader_dict_dir = data_dict,
+                external_dirs = { data_dict },
+                lfs = fake_lfs,
+                json_decode = function(_) return current_manifest_obj end,
+                http_request = function(url, req_opts)
+                    if url:find("dicts%-manifest%.json") then
+                        manifest_fetch_count = manifest_fetch_count + 1
+                        return true, "{}"
+                    end
+                    local src_file = url_map[url]
+                    if not src_file then
+                        return false, "http_404"
+                    end
+                    local bytes = assert(readFile(src_file))
+                    writeFile(req_opts.dest_path, bytes)
+                    return true, #bytes, 200, {}
+                end,
+            }
+
+            local sha_zip_v1 = assert(mgr:sha256File(zip_v1))
+            local sha_zip_v2 = assert(mgr:sha256File(zip_v2))
+            local sha_zip_inc = assert(mgr:sha256File(zip_incomplete))
+            local sz_v1 = #assert(readFile(zip_v1))
+            local sz_v2 = #assert(readFile(zip_v2))
+            local sz_inc = #assert(readFile(zip_incomplete))
+
+            local url_v1 = "https://example.invalid/moedict-mini-v1.zip"
+            local url_v2 = "https://example.invalid/moedict-mini-v2.zip"
+            local url_inc = "https://example.invalid/moedict-mini-inc.zip"
+            url_map[url_v1] = zip_v1
+            url_map[url_v2] = zip_v2
+            url_map[url_inc] = zip_incomplete
+
+            current_manifest_obj = {
+                schema_version = 1,
+                updated_at = "2026-12-21T00:00:00Z",
+                dictionaries = {
+                    {
+                        id = "moedict-mini",
+                        folder = "moedict-mini",
+                        stem = "moedict_mini",
+                        bookname = "教育部國語小字典",
+                        title_i18n = { zh_TW = "教育部國語小字典", en = "MOE Mini Dictionary" },
+                        summary_i18n = { zh_TW = "收錄常用單字", en = "Compact dictionary" },
+                        order = 4,
+                        version = "2019_20260929",
+                        wordcount = 4311,
+                        zip_size_bytes = sz_v1,
+                        zip_sha256 = sha_zip_v1,
+                        source_sha256 = sha_v1,
+                        url = url_v1,
+                    },
+                    -- Unsafe manifest entry should be dropped by parser
+                    {
+                        id = "../evil",
+                        folder = "../evil",
+                        stem = "evil",
+                        bookname = "Evil",
+                        version = "1",
+                        url = "https://example.invalid/evil.zip",
+                    },
+                },
+            }
+
+            local m1, err1, from_cache1 = mgr:fetchOfficialManifest()
+            assert.is_nil(err1)
+            assert.is_false(from_cache1)
+            assert.are.equal(1, #m1.dictionaries, "unsafe manifest entry must be rejected")
+            assert.are.equal(1, manifest_fetch_count)
+
+            -- Cached manifest avoids repeat network request
+            local m1_cached, _, from_cache2 = mgr:fetchOfficialManifest()
+            assert.is_true(from_cache2)
+            assert.are.equal(1, manifest_fetch_count)
+            assert.are.equal(m1, m1_cached)
+
+            -- Before install: not_installed
+            local rec0 = mgr:reconcileOfficialManifest(m1)
+            assert.are.equal("not_installed", rec0[1].status)
+
+            -- Install v1
+            local ok_inst, res_inst = mgr:installOfficialDict(rec0[1])
+            assert.is_true(ok_inst, tostring(res_inst))
+            assert.are.equal("教育部國語小字典", res_inst.bookname)
+            assert.are.equal("dz_v1", readFile(data_dict .. "/moedict-mini/moedict_mini.dict.dz"))
+            assert.are.equal("official_usage_v1", readFile(data_dict .. "/moedict-mini/MOE_USAGE_INSTRUCTIONS.odt"))
+            assert.is_nil(fake_lfs.attributes(data_dict .. "/.zhdict_dl_tmp", "mode"), "temp dir must be cleaned up")
+
+            -- After install: scan extracts moe_version & source_sha256 and reconciles as installed
+            local scanned1 = mgr:scan()
+            assert.are.equal(1, #scanned1)
+            assert.are.equal("2019_20260929", scanned1[1].moe_version)
+            assert.are.equal(sha_v1, scanned1[1].source_sha256)
+            local rec1 = mgr:reconcileOfficialManifest(m1, scanned1)
+            assert.are.equal("installed", rec1[1].status)
+
+            -- Bad checksum fails safely and preserves v1 untouched
+            local bad_item = {}
+            for k, v in pairs(rec1[1]) do bad_item[k] = v end
+            bad_item.url = url_v2
+            bad_item.zip_size_bytes = sz_v2
+            bad_item.zip_sha256 = string.rep("0", 64)
+            local ok_bad, err_bad = mgr:installOfficialDict(bad_item)
+            assert.is_false(ok_bad)
+            assert.are.equal("checksum_mismatch", err_bad)
+            assert.are.equal("dz_v1", readFile(data_dict .. "/moedict-mini/moedict_mini.dict.dz"), "v1 must remain intact")
+
+            -- Incomplete package (missing MOE_USAGE_INSTRUCTIONS.odt) fails safely and preserves v1
+            local inc_item = {}
+            for k, v in pairs(rec1[1]) do inc_item[k] = v end
+            inc_item.url = url_inc
+            inc_item.zip_size_bytes = sz_inc
+            inc_item.zip_sha256 = sha_zip_inc
+            local ok_inc, err_inc = mgr:installOfficialDict(inc_item)
+            assert.is_false(ok_inc)
+            assert.are.equal("incomplete_dictionary_package", err_inc)
+            assert.are.equal("dz_v1", readFile(data_dict .. "/moedict-mini/moedict_mini.dict.dz"))
+
+            -- Force refresh manifest with v2 -> status becomes update_available
+            current_manifest_obj.dictionaries[1].version = "2019_20270301"
+            current_manifest_obj.dictionaries[1].source_sha256 = sha_v2
+            current_manifest_obj.dictionaries[1].zip_size_bytes = sz_v2
+            current_manifest_obj.dictionaries[1].zip_sha256 = sha_zip_v2
+            current_manifest_obj.dictionaries[1].url = url_v2
+
+            local m2, err2 = mgr:fetchOfficialManifest({ force_refresh = true })
+            assert.is_nil(err2)
+            assert.are.equal(2, manifest_fetch_count)
+            local rec2 = mgr:reconcileOfficialManifest(m2, scanned1)
+            assert.are.equal("update_available", rec2[1].status)
+            assert.are.equal("2019_20260929", rec2[1].installed_version)
+
+            local cached_upd = mgr:findCachedUpdateForEntry(scanned1[1])
+            assert(cached_upd ~= nil and cached_upd.version == "2019_20270301")
+
+            -- Upgrade to v2 atomically
+            local ok_up, res_up = mgr:installOfficialDict(rec2[1])
+            assert.is_true(ok_up, tostring(res_up))
+            assert.are.equal("dz_v2", readFile(data_dict .. "/moedict-mini/moedict_mini.dict.dz"))
+            assert.are.equal("official_usage_v2", readFile(data_dict .. "/moedict-mini/MOE_USAGE_INSTRUCTIONS.odt"))
+            local scanned2 = mgr:scan()
+            local rec3 = mgr:reconcileOfficialManifest(m2, scanned2)
+            assert.are.equal("installed", rec3[1].status)
+            assert.is_nil(mgr:findCachedUpdateForEntry(scanned2[1]))
+        end)
+
+        os.execute("rm -rf '" .. tmp .. "'")
+        if not ok then
+            error(err)
+        end
+    end)
+
+    it("supports beginner onboarding empty state and official dictionary download UI flow", function()
+        local shown_widgets = {}
+        local next_ticks = {}
+
+        local prev_uimanager = package.loaded["ui/uimanager"]
+        local prev_net = package.loaded["ui/network/manager"]
+        local prev_trapper = package.loaded["ui/trapper"]
+
+        package.loaded["ui/uimanager"] = {
+            show = function(_, widget) shown_widgets[#shown_widgets + 1] = widget end,
+            close = function() end,
+            nextTick = function(_, fn) next_ticks[#next_ticks + 1] = fn end,
+            setDirty = function() end,
+        }
+        package.loaded["ui/network/manager"] = nil
+        package.loaded["ui/trapper"] = nil
+
+        local ok, err = pcall(function()
+            local ZhDictWindow = dofile("zhdict_ui.lua")
+            local l10n_fn = dofile("zhdict_l10n.lua")
+
+            local installed_dicts = {}
+            local cleared_cache = false
+            local scanned_entries = {}
+            local should_fail_fetch = true
+            local manifest_data = {
+                schema_version = 1,
+                updated_at = "2026-12-21T00:00:00Z",
+                dictionaries = {
+                    {
+                        id = "moedict",
+                        folder = "moedict",
+                        stem = "moedict",
+                        bookname = "教育部重編國語辭典修訂本（萌典）",
+                        title_i18n = { zh_TW = "教育部重編國語辭典修訂本", en = "MOE Revised Dictionary" },
+                        summary_i18n = { zh_TW = "最完整，含注音與例句", en = "Most comprehensive" },
+                        recommended = true,
+                        order = 1,
+                        version = "2015_20260929",
+                        wordcount = 161182,
+                        zip_size_bytes = 44000000,
+                        license = "CC BY-ND 3.0 TW",
+                        url = "https://example.invalid/moedict.zip",
+                    },
+                },
+            }
+
+            local cached_manifest = nil
+            local fake_dict_mgr = {
+                formatSize = DictMgr.formatSize,
+                formatEntryCount = DictMgr.formatEntryCount,
+                localizedManifestField = DictMgr.localizedManifestField,
+                loadCuratedCatalog = DictMgr.loadCuratedCatalog,
+                scan = function() return scanned_entries end,
+                getCachedOfficialManifest = function() return cached_manifest end,
+                setCachedOfficialManifest = function(_, m) cached_manifest = m end,
+                fetchOfficialManifest = function(_, opts)
+                    if should_fail_fetch then
+                        return nil, "network_error", false
+                    end
+                    cached_manifest = manifest_data
+                    return manifest_data, nil, false
+                end,
+                reconcileOfficialManifest = function(_, manifest, entries)
+                    local out = {}
+                    for i = 1, #manifest.dictionaries do
+                        local copy = {}
+                        for k, v in pairs(manifest.dictionaries[i]) do copy[k] = v end
+                        copy.status = (#entries > 0) and "installed" or "not_installed"
+                        out[#out + 1] = copy
+                    end
+                    return out
+                end,
+                installOfficialDict = function(_, item)
+                    installed_dicts = { item.bookname }
+                    scanned_entries = {
+                        {
+                            name = item.bookname,
+                            stem = item.stem,
+                            is_builtin = false,
+                            deletable = true,
+                            moe_version = item.version,
+                        },
+                    }
+                    return true, { bookname = item.bookname, version = item.version }
+                end,
+                cleanupDownloadTmp = function() end,
+                findCachedUpdateForEntry = function() return nil end,
+            }
+
+            local win = ZhDictWindow:new{
+                plugin_dir = ".",
+                converter = { buildQueryWords = function(_, q) return { q } end },
+                backend = {
+                    listDictionaries = function(_, _) return installed_dicts end,
+                    clearCache = function() cleared_cache = true end,
+                    lookup = function() return {} end,
+                },
+                history = { list = function() return {} end },
+                favorites = { list = function() return {} end },
+                dict_mgr = fake_dict_mgr,
+                get_options = function() return { ui_lang = "zh_TW", disabled_dicts = {} } end,
+                toggle_option = function() end,
+                set_option = function() end,
+                l10n = l10n_fn,
+            }
+
+            -- Step 1: Open official downloads while offline -> friendly Retry dialog
+            win:openOfficialDownloads({ from_empty_home = true })
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            local offline_dlg = shown_widgets[#shown_widgets]
+            assert.are.equal(l10n_fn("Download Dictionaries"), offline_dlg.title)
+            assert.are.equal(l10n_fn("Retry"), offline_dlg.buttons[3][1].text)
+
+            -- Step 2: Retry once online -> shows Chinese Dictionaries tab with recommended entry
+            should_fail_fetch = false
+            offline_dlg.buttons[3][1].callback()
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            local list_dlg = shown_widgets[#shown_widgets]
+            assert.are.equal(l10n_fn("Download Dictionaries"), list_dlg.title)
+            assert(list_dlg.buttons[1][1].text:find(l10n_fn("Chinese Dictionaries"), 1, true))
+            assert(list_dlg.buttons[2][1].text:find("★ 教育部重編國語辭典修訂本", 1, true))
+            assert(list_dlg.buttons[2][1].text:find("[" .. l10n_fn("Download") .. "]", 1, true))
+
+            -- Step 3: Tap dictionary -> ConfirmBox -> Download -> auto-rescan -> completion ConfirmBox
+            list_dlg.buttons[2][1].callback()
+            local confirm_dlg = shown_widgets[#shown_widgets]
+            assert.are.equal("confirmbox", confirm_dlg._kind)
+            assert(confirm_dlg.text:find("CC BY-ND 3.0 TW", 1, true))
+
+            confirm_dlg.ok_callback()
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            assert.is_true(cleared_cache, "backend cache must be cleared after install")
+            assert.are.equal(1, #installed_dicts)
+            local done_dlg = shown_widgets[#shown_widgets]
+            assert.are.equal("confirmbox", done_dlg._kind)
+            assert.are.equal(l10n_fn("Start searching"), done_dlg.ok_text)
+            assert.are.equal(l10n_fn("Download more"), done_dlg.cancel_text)
+        end)
+
+        package.loaded["ui/uimanager"] = prev_uimanager
+        package.loaded["ui/network/manager"] = prev_net
+        package.loaded["ui/trapper"] = prev_trapper
+        if not ok then
+            error(err)
+        end
+    end)
 end)
 
 if standalone then

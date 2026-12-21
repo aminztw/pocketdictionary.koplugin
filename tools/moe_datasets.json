@@ -1,0 +1,114 @@
+{
+  "revised": {
+    "version": "2015_20260929",
+    "url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/download/dict_revised_2015_20260929.zip",
+    "zip_member": "dict_revised_2015_20260929.xlsx",
+    "bookname": "教育部重編國語辭典修訂本（萌典）",
+    "dictionary": "moedict",
+    "headword": "字詞名",
+    "edition": "臺灣學術網路第六版（中華民國110年11月）",
+    "usage_url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/reviseddict_10312.odt",
+    "archive_prefix": "moedict-revised",
+    "order": 1,
+    "recommended": true,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部重編國語辭典修訂本（萌典）",
+      "zh_CN": "教育部重编国语辞典修订本（萌典）",
+      "en": "MOE Revised Mandarin Dictionary",
+      "ja": "教育部重編国語辞典修訂本（萌典）",
+      "ko": "대만 교육부 중편국어사전 개정판 (모에딕)"
+    },
+    "summary_i18n": {
+      "zh_TW": "最完整，含注音、詳解、例句與古籍引用",
+      "zh_CN": "最完整，含注音、详解、例句与古籍引用",
+      "en": "Most comprehensive, with Bopomofo, detailed definitions, examples, and classical quotes.",
+      "ja": "最も充実しており、注音・詳しい解説・例文・古典引用を収録しています。",
+      "ko": "가장 방대하며 주음부호, 상세한 풀이, 예문 및 고전 인용을 포함합니다."
+    }
+  },
+  "concised": {
+    "version": "2014_20260929",
+    "url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/download/dict_concised_2014_20260929.zip",
+    "zip_member": "dict_concised_2014_20260929.xlsx",
+    "bookname": "教育部國語辭典簡編本",
+    "dictionary": "moedict-concised",
+    "headword": "字詞名",
+    "edition": "臺灣學術網路第三版（中華民國110年11月）",
+    "usage_url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/conciseddict_10312.odt",
+    "archive_prefix": "moedict-concised",
+    "order": 2,
+    "recommended": false,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部國語辭典簡編本",
+      "zh_CN": "教育部国语辞典简编本",
+      "en": "MOE Concised Mandarin Dictionary",
+      "ja": "教育部国語辞典簡編本",
+      "ko": "대만 교육부 국어사전 간편본"
+    },
+    "summary_i18n": {
+      "zh_TW": "日常閱讀首選，解釋精練好讀、體積適中",
+      "zh_CN": "日常阅读首选，解释精炼易读、体积适中",
+      "en": "Best for everyday reading, with concise definitions and a balanced file size.",
+      "ja": "日常の読書に最適で、簡潔で読みやすい解説と手頃な容量が特徴です。",
+      "ko": "일상 독서에 가장 적합하며 간결하고 읽기 쉬운 풀이와 적당한 용량을 제공합니다."
+    }
+  },
+  "idioms": {
+    "version": "2020_20260929",
+    "url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/download/dict_idioms_2020_20260929.zip",
+    "zip_member": "dict_idioms_2020_20260929.xlsx",
+    "bookname": "教育部成語典",
+    "dictionary": "moedict-idioms",
+    "headword": "成語",
+    "edition": "臺灣學術網路版",
+    "usage_url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/idiomsdict_10409.odt",
+    "archive_prefix": "moedict-idioms",
+    "order": 3,
+    "recommended": false,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部成語典",
+      "zh_CN": "教育部成语典",
+      "en": "MOE Chinese Idioms Dictionary",
+      "ja": "教育部成語典",
+      "ko": "대만 교육부 성어사전"
+    },
+    "summary_i18n": {
+      "zh_TW": "專查成語典故、用法、例句與近反義詞",
+      "zh_CN": "专查成语典故、用法、例句与近反义词",
+      "en": "Dedicated to Chinese idioms, covering origins, usage, examples, and synonyms/antonyms.",
+      "ja": "成語の故事・用法・例文・類義語と対義語の検索に特化した辞典です。",
+      "ko": "성어의 유래, 용법, 예문 및 유의어·반의어 검색에 특화된 사전입니다."
+    }
+  },
+  "mini": {
+    "version": "2019_20260929",
+    "url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/download/dict_mini_2019_20260929.zip",
+    "zip_member": "dict_mini_2019_20260929.xlsx",
+    "bookname": "教育部國語小字典",
+    "dictionary": "moedict-mini",
+    "headword": "單字",
+    "edition": "臺灣學術網路第四版（中華民國110年7月）",
+    "usage_url": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/minidict_10312.odt",
+    "archive_prefix": "moedict-mini",
+    "order": 4,
+    "recommended": false,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部國語小字典",
+      "zh_CN": "教育部国语小字典",
+      "en": "MOE Mini Mandarin Dictionary",
+      "ja": "教育部国語小字典",
+      "ko": "대만 교육부 국어소사전"
+    },
+    "summary_i18n": {
+      "zh_TW": "收錄常用單字，字音清晰、下載最快",
+      "zh_CN": "收录常用单字，字音清晰、下载最快",
+      "en": "Covers common single characters with clear pronunciation and the fastest download.",
+      "ja": "常用漢字を収録し、発音が分かりやすく最も軽量で高速にダウンロードできます。",
+      "ko": "자주 쓰는 한자를 수록했으며 발음이 명확하고 가장 빠르게 다운로드할 수 있습니다."
+    }
+  }
+}

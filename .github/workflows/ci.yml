@@ -33,8 +33,9 @@ jobs:
 
       - name: Check dictionary builder scripts
         run: |
-          python3 -m py_compile tools/build_moedict_stardict.py tools/build_moe_official_stardict.py
+          python3 -m py_compile tools/*.py
           python3 tools/build_moe_official_stardict.py --help >/dev/null
+          python3 -m unittest -v tools/test_moe_tools.py
 
       - name: Test zip packaging
         run: |
