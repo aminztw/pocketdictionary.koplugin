@@ -69,6 +69,9 @@ function History:add(word)
     if not trimmed then
         return false
     end
+    if self.items[1] == trimmed then
+        return true
+    end
 
     for i = #self.items, 1, -1 do
         if self.items[i] == trimmed then

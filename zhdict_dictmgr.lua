@@ -956,15 +956,24 @@ function DictMgr.filterCuratedCatalog(raw_catalog, category_filter)
     return items
 end
 
+local curated_catalog_cache = {}
+
 function DictMgr.loadCuratedCatalog(category_filter, catalog_override)
     if catalog_override ~= nil then
         return DictMgr.filterCuratedCatalog(catalog_override, category_filter), true
+    end
+    local cache_key = (type(category_filter) == "string" and category_filter ~= "") and category_filter or "all"
+    local cached = curated_catalog_cache[cache_key]
+    if cached ~= nil then
+        return cached.items, cached.available
     end
     local ok, raw = pcall(require, "ui/data/dictionaries")
     if not ok or type(raw) ~= "table" then
         return {}, false
     end
-    return DictMgr.filterCuratedCatalog(raw, category_filter), true
+    local items = DictMgr.filterCuratedCatalog(raw, cache_key)
+    curated_catalog_cache[cache_key] = { items = items, available = true }
+    return items, true
 end
 
 local function resolveJsonDecode(explicit)
@@ -1392,6 +1401,21 @@ function DictMgr:setCachedOfficialManifest(manifest)
     if type(manifest) == "table" and type(manifest.dictionaries) == "table" then
         self._manifest_cache = manifest
         self._manifest_cache_at = os.time()
+        local by_stem = {}
+        local by_book = {}
+        for i = 1, #manifest.dictionaries do
+            local d = manifest.dictionaries[i]
+            if type(d) == "table" then
+                if type(d.stem) == "string" and d.stem ~= "" then
+                    by_stem[d.stem:lower()] = d
+                end
+                if type(d.bookname) == "string" and d.bookname ~= "" then
+                    by_book[d.bookname] = d
+                end
+            end
+        end
+        self._manifest_by_stem = by_stem
+        self._manifest_by_book = by_book
     end
 end
 
@@ -1510,14 +1534,42 @@ function DictMgr:findCachedUpdateForEntry(entry)
     if type(entry) ~= "table" or not self._manifest_cache then
         return nil
     end
-    local reconciled = self:reconcileOfficialManifest(self._manifest_cache, { entry })
-    for i = 1, #reconciled do
-        local item = reconciled[i]
-        if item.installed_entry == entry and item.status == "update_available" then
-            return item
-        end
+    local d = nil
+    if self._manifest_by_stem and type(entry.stem) == "string" then
+        d = self._manifest_by_stem[entry.stem:lower()]
     end
-    return nil
+    if not d and self._manifest_by_book and type(entry.name) == "string" then
+        d = self._manifest_by_book[entry.name]
+    end
+    if not d then
+        local reconciled = self:reconcileOfficialManifest(self._manifest_cache, { entry })
+        for i = 1, #reconciled do
+            local item = reconciled[i]
+            if item.installed_entry == entry and item.status == "update_available" then
+                return item
+            end
+        end
+        return nil
+    end
+    local local_sha = type(entry.moe_source_sha256) == "string" and entry.moe_source_sha256:lower() or nil
+    local remote_sha = type(d.source_sha256) == "string" and d.source_sha256:lower() or nil
+    local local_ver = type(entry.moe_version) == "string" and entry.moe_version or nil
+    local has_update = false
+    if local_sha and remote_sha then
+        has_update = (local_sha ~= remote_sha)
+    elseif local_ver and type(d.version) == "string" and d.version ~= "" then
+        has_update = (local_ver ~= d.version)
+    end
+    if not has_update then
+        return nil
+    end
+    local copy = {}
+    for k, v in pairs(d) do copy[k] = v end
+    copy.status = "update_available"
+    copy.installed_entry = entry
+    copy.installed_version = local_ver
+    copy.installed_source_sha256 = local_sha
+    return copy
 end
 
 function DictMgr:sha256File(path)

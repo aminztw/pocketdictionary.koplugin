@@ -328,16 +328,22 @@ function ZhDictWindow:getValidatedFontPath(key)
     if type(path) ~= "string" or path == "" then
         return nil
     end
-    if not self.fonts.fileExists(path) then
-        return nil
+    self._validated_font_cache = self._validated_font_cache or {}
+    local cached = self._validated_font_cache[key]
+    if cached and cached.path == path then
+        return cached.valid and path or nil
     end
-    if key == "ui_font" then
+    local is_valid = true
+    if not self.fonts.fileExists(path) then
+        is_valid = false
+    elseif key == "ui_font" then
         local ok, face = pcall(function() return Font:getFace(path, 20) end)
         if not ok or not face then
-            return nil
+            is_valid = false
         end
     end
-    return path
+    self._validated_font_cache[key] = { path = path, valid = is_valid }
+    return is_valid and path or nil
 end
 
 function ZhDictWindow:getUiFaceName()
@@ -1082,16 +1088,19 @@ end
 function ZhDictWindow:selectDictionary(dict_name, open_input)
     local opened_from_home = self.view_mode == "home"
     local normalized = (type(dict_name) == "string" and dict_name ~= "") and dict_name or nil
-    if normalized then
+    local opts = self.get_options()
+    if normalized and opts.disabled_dicts and opts.disabled_dicts[normalized] then
         local disabled = {}
-        for name, value in pairs(self.get_options().disabled_dicts or {}) do
+        for name, value in pairs(opts.disabled_dicts) do
             if value and name ~= normalized then
                 disabled[name] = true
             end
         end
         self.set_option("disabled_dicts", disabled)
     end
-    self.set_option("active_dict", normalized)
+    if opts.active_dict ~= normalized then
+        self.set_option("active_dict", normalized)
+    end
     local relookup = self.view_mode ~= "home"
         and (type(self.current_query) == "string" and self.current_query ~= "")
     if relookup then
@@ -2608,7 +2617,7 @@ function ZhDictWindow:isProtectedScriptDict(dict_name)
     if self.dict_mgr and self.dict_mgr.scan then
         if self._builtin_dict_names == nil then
             local map = {}
-            local ok, scanned = pcall(function() return self.dict_mgr:scan() end)
+            local ok, scanned = pcall(function() return self:getScannedDicts() end)
             if ok and type(scanned) == "table" then
                 for i = 1, #scanned do
                     if scanned[i].is_builtin and scanned[i].name then
@@ -2643,7 +2652,19 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         local css = self.backend.DEFAULT_CSS
         local res_dir = nil
         if self.fonts and self.fonts.buildBodyCss then
-            css, res_dir = self.fonts.buildBodyCss(self.backend.DEFAULT_CSS, opts.body_font)
+            local body_font = opts.body_font or ""
+            local c_css = self._body_css_cache
+            if c_css and c_css.font == body_font and c_css.base == self.backend.DEFAULT_CSS then
+                css, res_dir = c_css.css, c_css.res_dir
+            else
+                css, res_dir = self.fonts.buildBodyCss(self.backend.DEFAULT_CSS, opts.body_font)
+                self._body_css_cache = {
+                    font = body_font,
+                    base = self.backend.DEFAULT_CSS,
+                    css = css,
+                    res_dir = res_dir,
+                }
+            end
         end
 
         local ok, html_widget = pcall(function()
@@ -3322,6 +3343,9 @@ function ZhDictWindow:buildHomeFooter(screen_w, sizes, ui_face_name)
 end
 
 function ZhDictWindow:collectDictManagerData()
+    if self._render_dict_mgr_data then
+        return self._render_dict_mgr_data
+    end
     local dicts = self.backend and self.backend:listDictionaries(false) or {}
     local opts = self.get_options and self.get_options() or {}
     local disabled = opts.disabled_dicts or {}
@@ -3330,8 +3354,7 @@ function ZhDictWindow:collectDictManagerData()
     local external_by_name = {}
     local deletable_entries = {}
     if self.dict_mgr and self.dict_mgr.scan then
-        local scanned = self._dictionary_scan_cache or self.dict_mgr:scan()
-        self._dictionary_scan_cache = scanned
+        local scanned = self:getScannedDicts()
         for i = 1, #scanned do
             local entry = scanned[i]
             if entry.is_builtin then
@@ -3345,7 +3368,7 @@ function ZhDictWindow:collectDictManagerData()
             end
         end
     end
-    return {
+    local result = {
         dicts = dicts,
         disabled = disabled,
         builtin_by_name = builtin_by_name,
@@ -3353,6 +3376,10 @@ function ZhDictWindow:collectDictManagerData()
         external_by_name = external_by_name,
         deletable_entries = deletable_entries,
     }
+    if self._in_rebuild_ui then
+        self._render_dict_mgr_data = result
+    end
+    return result
 end
 
 function ZhDictWindow:dictManagerInstalledPerPage()
@@ -5967,6 +5994,8 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
 end
 
 function ZhDictWindow:rebuildUI()
+    self._in_rebuild_ui = true
+    self._render_dict_mgr_data = nil
     self:closeInlineKeyboard()
     self.inline_input = nil
     self:freeScrollWidget()
@@ -6219,6 +6248,8 @@ function ZhDictWindow:rebuildUI()
         layered_content,
     }
 
+    self._in_rebuild_ui = false
+    self._render_dict_mgr_data = nil
     UIManager:setDirty(self, "ui")
 end
 
