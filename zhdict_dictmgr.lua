@@ -957,6 +957,78 @@ function DictMgr.filterCuratedCatalog(raw_catalog, category_filter)
 end
 
 local curated_catalog_cache = {}
+local catalog_title_index_cache = nil
+
+local function buildCatalogTitleIndex(raw_catalog)
+    local source = raw_catalog
+    if type(source) == "table" and source[1] == nil and type(source.dictionaries) == "table" then
+        source = source.dictionaries
+    end
+    local by_folder = {}
+    local by_stem = {}
+    if type(source) ~= "table" then
+        return by_folder, by_stem
+    end
+    for i = 1, #source do
+        local entry = source[i]
+        if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= "" then
+            local title = entry.name
+            by_folder[title:lower()] = title
+            local safe_title = title:gsub('[\\/:*?"<>|]', "_"):lower()
+            if safe_title ~= "" then
+                by_folder[safe_title] = title
+            end
+            if type(entry.url) == "string" and entry.url ~= "" then
+                local base = entry.url:gsub("[?#].*$", ""):match("([^/]+)$") or ""
+                local raw_stem = base:gsub("%.tar%.gz$", ""):gsub("%.tar%.bz2$", ""):gsub("%.tar%.xz$", "")
+                    :gsub("%.tgz$", ""):gsub("%.zip$", ""):gsub("%.gz$", "")
+                if raw_stem ~= "" then
+                    local low_raw = raw_stem:lower()
+                    by_folder[low_raw] = by_folder[low_raw] or title
+                    by_stem[low_raw] = by_stem[low_raw] or title
+                    local norm_stem = raw_stem:gsub("[^%w_%-]", "_"):gsub("_+", "_"):gsub("^_+", ""):gsub("_+$", ""):lower()
+                    if norm_stem ~= "" then
+                        by_folder[norm_stem] = by_folder[norm_stem] or title
+                        by_stem[norm_stem] = by_stem[norm_stem] or title
+                    end
+                end
+            end
+        end
+    end
+    return by_folder, by_stem
+end
+
+function DictMgr.lookupCatalogTitle(folder_name, stem, catalog_override)
+    local by_folder, by_stem
+    if catalog_override ~= nil then
+        by_folder, by_stem = buildCatalogTitleIndex(catalog_override)
+    else
+        if not catalog_title_index_cache then
+            local ok, raw = pcall(require, "ui/data/dictionaries")
+            if ok and type(raw) == "table" then
+                local bf, bs = buildCatalogTitleIndex(raw)
+                catalog_title_index_cache = { by_folder = bf, by_stem = bs }
+            else
+                catalog_title_index_cache = { by_folder = {}, by_stem = {} }
+            end
+        end
+        by_folder = catalog_title_index_cache.by_folder
+        by_stem = catalog_title_index_cache.by_stem
+    end
+    if type(folder_name) == "string" and folder_name ~= "" then
+        local hit = by_folder[folder_name:lower()]
+        if hit then
+            return hit
+        end
+    end
+    if type(stem) == "string" and stem ~= "" then
+        local hit = by_stem[stem:lower()]
+        if hit then
+            return hit
+        end
+    end
+    return nil
+end
 
 function DictMgr.loadCuratedCatalog(category_filter, catalog_override)
     if catalog_override ~= nil then
@@ -2268,6 +2340,21 @@ function DictMgr:extractAndInstallCuratedArchive(session)
         end
     end
 
+    local installed_stems = {}
+    local installed_booknames = {}
+    for i = 1, #ifo_files do
+        local ifo_path = ifo_files[i]
+        local base = ifo_path:match("([^/]+)$") or ""
+        local stem = base:sub(1, -5)
+        if stem ~= "" then
+            installed_stems[#installed_stems + 1] = stem
+        end
+        local bname = self:parseIfoBookname(ifo_path, stem)
+        if type(bname) == "string" and bname ~= "" then
+            installed_booknames[#installed_booknames + 1] = bname
+        end
+    end
+
     local backed_up = false
     if isDirectory(session.target_dir, self.lfs) then
         local ok_bak, bak_err = os.rename(session.target_dir, session.backup_dir)
@@ -2296,6 +2383,8 @@ function DictMgr:extractAndInstallCuratedArchive(session)
         name = session.name,
         folder = session.folder,
         dir = session.target_dir,
+        stems = installed_stems,
+        booknames = installed_booknames,
     }
 end
 
