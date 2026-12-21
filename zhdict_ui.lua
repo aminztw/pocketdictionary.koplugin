@@ -4067,10 +4067,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             state_snapshot.curated_page = cur_page
             state_snapshot.curated_total_pages = total_pages
 
-            local helper_line = self:t("Curated from KOReader catalog · More languages in KOReader Dictionary settings")
-            if total_pages > 1 then
-                helper_line = helper_line .. string.format(" (%d / %d)", cur_page, total_pages)
-            end
+            local helper_line = self:t("Curated from KOReader · More in Dictionary settings")
             items[#items + 1] = TextWidget:new{
                 text = helper_line,
                 face = self:getUiFace(math.max(13, sizes.banner_px - 3)),
