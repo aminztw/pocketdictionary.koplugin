@@ -159,7 +159,12 @@ package.preload["device"] = function()
         screen = {
             getWidth = function() return 1072 end,
             getHeight = function() return 1448 end,
-            scaleBySize = function(_, n) return n end,
+            scaleBySize = function(_, n)
+                if type(n) ~= "number" then
+                    error("scaleBySize expects number, got " .. type(n))
+                end
+                return n
+            end,
         },
         hasKeys = function() return true end,
         hasDPad = function() return true end,
