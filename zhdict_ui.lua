@@ -1525,8 +1525,9 @@ function ZhDictWindow:openOfficialDownloads(opts)
             and ok_info and InfoMessage
         if can_trap then
             Trapper:wrap(function()
-                local completed, manifest, err = Trapper:dismissableRunInSubprocess(function()
-                    return self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
+                local completed, payload = Trapper:dismissableRunInSubprocess(function()
+                    local m, e = self.dict_mgr:fetchOfficialManifest({ force_refresh = opts.force_refresh == true })
+                    return { manifest = m, err = e }
                 end, InfoMessage:new{
                     text = self:t("Checking available dictionaries..."),
                 })
@@ -1534,6 +1535,8 @@ function ZhDictWindow:openOfficialDownloads(opts)
                     self:showOfficialDownloadsDialog(cached, "cancelled", opts)
                     return
                 end
+                local manifest = type(payload) == "table" and payload.manifest or nil
+                local err = type(payload) == "table" and payload.err or nil
                 if manifest then
                     if self.dict_mgr.setCachedOfficialManifest then
                         self.dict_mgr:setCachedOfficialManifest(manifest)
@@ -1834,15 +1837,18 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
             and ok_info and InfoMessage
         if can_trap then
             Trapper:wrap(function()
-                local completed, ok, res = Trapper:dismissableRunInSubprocess(function()
-                    return self.dict_mgr:installOfficialDict(item)
+                local completed, payload = Trapper:dismissableRunInSubprocess(function()
+                    local ok, res = self.dict_mgr:installOfficialDict(item)
+                    return { ok = ok == true, res = res }
                 end, InfoMessage:new{
                     text = progress_msg,
                 })
                 if not completed then
                     finishDownload(false, "cancelled")
+                elseif type(payload) == "table" then
+                    finishDownload(payload.ok, payload.res)
                 else
-                    finishDownload(ok, res)
+                    finishDownload(false, "download_failed")
                 end
             end)
         else
@@ -2338,51 +2344,51 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
         title = self:t("Dictionaries"),
         buttons = rows,
     }
+    UIManager:show(picker)
+end
 
-    function ZhDictWindow:openDictionaryMoreMenu(deletable_entries, disabled)
-        local dialog
-        local rows = {
-            { {
-                text = self:t("Refresh dictionary list"),
-                callback = function()
-                    UIManager:close(dialog)
-                    self.backend:listDictionaries(true)
-                    self:openDictionaryPicker()
-                end,
-            } },
-            { {
-                text = self:t("Enable all dictionaries"),
-                enabled = countDisabledDicts(disabled) > 0,
-                callback = function()
-                    UIManager:close(dialog)
-                    self.set_option("disabled_dicts", {})
-                    self:openDictionaryPicker(true)
-                end,
-            } },
-        }
-        rows[#rows + 1] = { {
-            text = self:t("Data and license"),
+function ZhDictWindow:openDictionaryMoreMenu(deletable_entries, disabled)
+    local dialog
+    local rows = {
+        { {
+            text = self:t("Refresh dictionary list"),
             callback = function()
                 UIManager:close(dialog)
-                self:openDataLicensePage()
+                self.backend:listDictionaries(true)
+                self:openDictionaryPicker()
+            end,
+        } },
+        { {
+            text = self:t("Enable all dictionaries"),
+            enabled = countDisabledDicts(disabled) > 0,
+            callback = function()
+                UIManager:close(dialog)
+                self.set_option("disabled_dicts", {})
+                self:openDictionaryPicker(true)
+            end,
+        } },
+    }
+    rows[#rows + 1] = { {
+        text = self:t("Data and license"),
+        callback = function()
+            UIManager:close(dialog)
+            self:openDataLicensePage()
+        end,
+    } }
+    if #deletable_entries > 0 then
+        rows[#rows + 1] = { {
+            text = self:t("Delete external dictionary"),
+            callback = function()
+                UIManager:close(dialog)
+                self:openDeleteDictionaryMenu()
             end,
         } }
-        if #deletable_entries > 0 then
-            rows[#rows + 1] = { {
-                text = self:t("Delete external dictionary"),
-                callback = function()
-                    UIManager:close(dialog)
-                    self:openDeleteDictionaryMenu()
-                end,
-            } }
-        end
-        dialog = ButtonDialog:new{
-            title = self:t("More"),
-            buttons = rows,
-        }
-        UIManager:show(dialog)
     end
-    UIManager:show(picker)
+    dialog = ButtonDialog:new{
+        title = self:t("More"),
+        buttons = rows,
+    }
+    UIManager:show(dialog)
 end
 
 function ZhDictWindow:openDataLicensePage()
