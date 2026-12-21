@@ -3059,6 +3059,46 @@ describe("zhdict dictionary manager", function()
             win:getUiFace(20)
             win:getUiFace(24)
             assert.are.equal(1, font_exists_calls, "custom UI font existence check must be cached across getUiFace calls")
+
+            -- Curated alias matching works even when archive name, .ifo stem, and .ifo bookname differ,
+            -- and also matches dictionaries downloaded directly inside KOReader's own menu
+            local alias_store = {}
+            win.get_options = function() return alias_store end
+            win.set_option = function(k, v) alias_store[k] = v end
+            win.dict_mgr.lookupCatalogTitle = DictMgr.lookupCatalogTitle
+            win.curated_catalog_override = {
+                {
+                    name = "FreeDict English-Chinese",
+                    url = "https://example.invalid/freedict-eng-zho-0.3.tar.xz",
+                },
+                {
+                    name = "GNU Collaborative International Dictionary of English",
+                    url = "http://build.koreader.rocks/download/dict/gcide.tar.gz",
+                },
+            }
+            win:rememberCatalogAlias(win.curated_catalog_override[1], {
+                folder = "freedict-eng-zho-0_3",
+                stems = { "eng-zho" },
+                booknames = { "English-Chinese FreeDict Dictionary" },
+            })
+            local scanned_mixed = {
+                {
+                    name = "English-Chinese FreeDict Dictionary",
+                    stem = "eng-zho",
+                    dir = "/mnt/us/koreader/data/dict/freedict-eng-zho-0_3",
+                    is_builtin = false,
+                },
+                {
+                    name = "gcide_raw",
+                    stem = "gcide",
+                    dir = "/mnt/us/koreader/data/dict/GNU Collaborative International Dictionary of English",
+                    is_builtin = false,
+                },
+            }
+            assert.are.equal("FreeDict English-Chinese",
+                win:catalogAliasFor("English-Chinese FreeDict Dictionary", scanned_mixed))
+            assert.are.equal("GNU Collaborative International Dictionary of English",
+                win:catalogAliasFor("gcide_raw", scanned_mixed))
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager

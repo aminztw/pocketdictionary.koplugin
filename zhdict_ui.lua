@@ -922,25 +922,57 @@ function ZhDictWindow:isWelcomeView()
     return self:isHomeView()
 end
 
-function ZhDictWindow:rememberCatalogAlias(raw_entry)
-    if type(raw_entry) ~= "table" or type(raw_entry.url) ~= "string"
-        or type(raw_entry.name) ~= "string" then
+function ZhDictWindow:rememberCatalogAlias(raw_entry, install_res)
+    if type(raw_entry) ~= "table" or type(raw_entry.name) ~= "string" or raw_entry.name == "" then
         return
     end
-    local archive_url = raw_entry.url:gsub("[?#].*$", "")
-    local archive = archive_url:match("([^/]+)$")
-    if not archive then
-        return
-    end
-    local stem = archive:gsub("%.tar%.gz$", ""):gsub("%.zip$", ""):gsub("%.gz$", ""):lower()
     local aliases = {}
     for key, value in pairs(self.get_options().catalog_aliases or {}) do
         if type(value) == "string" and value ~= "" then
             aliases[key] = value
         end
     end
-    aliases[stem] = raw_entry.name
-    self.set_option("catalog_aliases", aliases)
+    local changed = false
+    local function setKey(k)
+        if type(k) == "string" and k ~= "" and aliases[k] ~= raw_entry.name then
+            aliases[k] = raw_entry.name
+            changed = true
+        end
+    end
+
+    if type(raw_entry.url) == "string" and raw_entry.url ~= "" then
+        local archive_url = raw_entry.url:gsub("[?#].*$", "")
+        local archive = archive_url:match("([^/]+)$")
+        if archive then
+            local stem = archive:gsub("%.tar%.gz$", ""):gsub("%.tar%.bz2$", ""):gsub("%.tar%.xz$", "")
+                :gsub("%.tgz$", ""):gsub("%.zip$", ""):gsub("%.gz$", ""):lower()
+            setKey(stem)
+        end
+    end
+
+    if type(install_res) == "table" then
+        if type(install_res.folder) == "string" and install_res.folder ~= "" then
+            setKey("folder:" .. install_res.folder:lower())
+        end
+        if type(install_res.stems) == "table" then
+            for i = 1, #install_res.stems do
+                if type(install_res.stems[i]) == "string" and install_res.stems[i] ~= "" then
+                    setKey("stem:" .. install_res.stems[i]:lower())
+                end
+            end
+        end
+        if type(install_res.booknames) == "table" then
+            for i = 1, #install_res.booknames do
+                if type(install_res.booknames[i]) == "string" and install_res.booknames[i] ~= "" then
+                    setKey("book:" .. install_res.booknames[i]:lower())
+                end
+            end
+        end
+    end
+
+    if changed then
+        self.set_option("catalog_aliases", aliases)
+    end
 end
 
 function ZhDictWindow:getScannedDicts(force_refresh)
@@ -954,8 +986,19 @@ function ZhDictWindow:getScannedDicts(force_refresh)
 end
 
 function ZhDictWindow:catalogAliasFor(name, scanned_override)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
     local aliases = self.get_options().catalog_aliases
-    if type(aliases) ~= "table" or next(aliases) == nil then
+    local has_aliases = type(aliases) == "table" and next(aliases) ~= nil
+    if has_aliases then
+        local direct = aliases["book:" .. name:lower()]
+        if direct then
+            return direct
+        end
+    end
+    local has_catalog_lookup = self.dict_mgr and type(self.dict_mgr.lookupCatalogTitle) == "function"
+    if not has_aliases and not has_catalog_lookup then
         return nil
     end
     if not self.dict_mgr or not self.dict_mgr.scan then
@@ -964,10 +1007,26 @@ function ZhDictWindow:catalogAliasFor(name, scanned_override)
     local scanned = scanned_override or self:getScannedDicts()
     for i = 1, #scanned do
         local entry = scanned[i]
-        if entry.name == name and type(entry.stem) == "string" then
-            local alias = aliases[entry.stem:lower()]
-            if alias then
-                return alias
+        if entry.name == name then
+            local stem_low = type(entry.stem) == "string" and entry.stem:lower() or nil
+            local folder = type(entry.dir) == "string" and entry.dir:match("([^/]+)$") or nil
+            local folder_low = folder and folder:lower() or nil
+            if has_aliases then
+                if stem_low and aliases[stem_low] then
+                    return aliases[stem_low]
+                end
+                if stem_low and aliases["stem:" .. stem_low] then
+                    return aliases["stem:" .. stem_low]
+                end
+                if folder_low and aliases["folder:" .. folder_low] then
+                    return aliases["folder:" .. folder_low]
+                end
+            end
+            if has_catalog_lookup and not entry.is_builtin and not entry.moe_version then
+                local hit = self.dict_mgr.lookupCatalogTitle(folder, entry.stem, self.curated_catalog_override)
+                if hit then
+                    return hit
+                end
             end
         end
     end
@@ -2013,6 +2072,7 @@ function ZhDictWindow:startCuratedDictDownload(item)
             self:showInfo(self:formatDownloadError(res), 4)
             return
         end
+        self:rememberCatalogAlias(item.raw, res)
         if self.backend then
             if self.backend.clearCache then
                 self.backend:clearCache()
