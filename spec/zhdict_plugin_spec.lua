@@ -1324,28 +1324,26 @@ describe("zhdict standalone plugin", function()
         assert.are.equal("2 / 2 ▾", win.last_footer_buttons[1][2].text)
         assert.are.equal("home", win.last_footer_buttons[1][5].icon)
 
-        -- Settings panel should start with its appearance group, without unrelated navigation shortcuts
+        -- Full-screen Settings view starts on Appearance & language tab, with Chinese lookup tab alongside
         win:openSettingsMenu()
-        local settings_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal("設定", settings_dlg.title)
-        assert.are.equal("[ 外觀與語言 ]", settings_dlg.buttons[1][1].text)
-        assert.are.equal(4, #settings_dlg.buttons[2], "font size row should have 4 direct-pick buttons")
-        assert.are.equal(3, #settings_dlg.buttons[3], "font stepper row should have -2, value, +2 buttons")
-        assert.are.equal("- 2", settings_dlg.buttons[3][1].text)
-        assert.are.equal("釋義字級：28", settings_dlg.buttons[3][2].text)
-        assert.are.equal("+ 2", settings_dlg.buttons[3][3].text)
-        assert.are.equal(2, #settings_dlg.buttons[4], "font select row should have UI font and Body font buttons")
-        assert.are.equal(1, #settings_dlg.buttons[5], "language row should only contain UI language")
-        assert.are.equal("中文查詢輔助：兩種寫法都找", settings_dlg.buttons[6][1].text)
-        assert.are.equal(2, #settings_dlg.buttons[8], "dict/help row should have Manage and Guide")
-        settings_dlg.buttons[6][1].callback()
-        local lookup_settings_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal("以下選項只適用於中文；其他語言不受影響", lookup_settings_dlg.buttons[1][1].text)
-        assert.are.equal("例：輸入「图书馆」，也可找到「圖書館」", lookup_settings_dlg.buttons[2][1].text)
-        assert.are.equal(3, #lookup_settings_dlg.buttons[3], "direction row should have 3 direct-pick buttons")
-        assert.are.equal(2, #lookup_settings_dlg.buttons[4], "zh toggle row should have Variants and Erhua")
-        assert.are.equal("釋義顯示：只改畫面文字，不影響查詢結果", lookup_settings_dlg.buttons[5][1].text)
-        assert.are.equal(3, #lookup_settings_dlg.buttons[6], "script row should have Raw, Trad, Simp")
+        assert.are.equal("settings", win.view_mode, "settings must open full-screen view")
+        local set_state = win.last_settings_state
+        assert.are.equal("appearance", set_state.tab)
+        assert.are.equal(4, #set_state.font_presets, "font size row should have 4 direct-pick buttons")
+        assert.are.equal("- 2", set_state.stepper.minus.text)
+        assert.are.equal("釋義字級：28", set_state.stepper.value.text)
+        assert.are.equal("+ 2", set_state.stepper.plus.text)
+        assert(set_state.font_pickers.ui_font ~= nil and set_state.font_pickers.body_font ~= nil)
+        assert(type(set_state.language_callback) == "function")
+
+        -- Switch to Chinese lookup tab inside Settings
+        set_state.tabs.chinese.callback()
+        local zh_set_state = win.last_settings_state
+        assert.are.equal("chinese", zh_set_state.tab)
+        assert.are.equal(3, #zh_set_state.direction_buttons, "direction row should have 3 direct-pick buttons")
+        assert(zh_set_state.variants_toggle ~= nil and zh_set_state.erhua_toggle ~= nil)
+        assert.are.equal(3, #zh_set_state.script_buttons, "script row should have Raw, Trad, Simp")
+        zh_set_state.tabs.appearance.callback()
 
         -- Verify preset body sizes (24/28/32/38) while UI sizes remain (18/20/23/26)
         local expected_presets = {
@@ -1364,31 +1362,27 @@ describe("zhdict standalone plugin", function()
         end
         opts.font_size = "medium"
         opts.body_font_size = nil
+        win:rebuildUI()
         assert.are.equal("教育部重編國語辭典修訂本（萌典）",
             win:displayDictionaryName("\\u6559\\u80B2\\u90E8\\u91CD\\u7DE8\\u570B\\u8A9E\\u8FAD\\u5178\\u4FEE\\u8A02\\u672C\\uFF08\\u840C\\u5178\\uFF09"))
 
         -- Fine-tuning stepper adjusts def_px by ±2 without changing ui_px, middle resets, preset clears
-        settings_dlg.buttons[3][3].callback()
+        win.last_settings_state.stepper.plus.callback()
         assert.are.equal(30, opts.body_font_size)
         assert.are.equal(30, win:getFontSizes().def_px)
         assert.are.equal(20, win:getFontSizes().ui_px)
 
-        local step_dlg = shown_widgets[#shown_widgets]
-        step_dlg.buttons[3][1].callback()
+        win.last_settings_state.stepper.minus.callback()
         assert.are.equal(28, opts.body_font_size)
-        step_dlg = shown_widgets[#shown_widgets]
-        step_dlg.buttons[3][3].callback()
+        win.last_settings_state.stepper.plus.callback()
         assert.are.equal(30, opts.body_font_size)
-        step_dlg = shown_widgets[#shown_widgets]
-        step_dlg.buttons[3][2].callback()
+        win.last_settings_state.stepper.value.callback()
         assert.is_nil(opts.body_font_size, "middle stepper button should reset custom body_font_size")
         assert.are.equal(28, win:getFontSizes().def_px)
 
-        step_dlg = shown_widgets[#shown_widgets]
-        step_dlg.buttons[3][3].callback()
+        win.last_settings_state.stepper.plus.callback()
         assert.are.equal(30, opts.body_font_size)
-        step_dlg = shown_widgets[#shown_widgets]
-        step_dlg.buttons[2][3].callback()
+        win.last_settings_state.font_presets[3].callback()
         assert.are.equal("large", opts.font_size)
         assert.is_nil(opts.body_font_size, "selecting a preset should clear custom body_font_size")
         opts.font_size = "medium"
@@ -1397,6 +1391,7 @@ describe("zhdict standalone plugin", function()
         -- Separate UI and body font selection should wire independently
         opts.ui_font = "/fake/fonts/UI.ttf"
         opts.body_font = "/fake/fonts/Body.ttf"
+        win.view_mode = "result"
         win:rebuildUI()
         assert.are.equal("/fake/fonts/UI.ttf", win.last_footer_buttons[1][1].font_face)
         assert.are.equal("/fake/fonts", win.scroll_widget.html_resource_directory)
@@ -1414,12 +1409,15 @@ describe("zhdict standalone plugin", function()
         local picker_dlg = shown_widgets[#shown_widgets]
         assert.are.equal("/fake/fonts/UI.ttf", picker_dlg.buttons[2][1].font_face)
 
-        -- Settings panel exposes 1-tap Reset default fonts when any custom font is active
+        -- Full-screen Settings exposes 1-tap Reset default fonts when any custom font is active
         win:openSettingsMenu()
-        local reset_settings_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal("恢復預設字體", reset_settings_dlg.buttons[5][1].text)
-        opts.ui_font = nil
-        opts.body_font = nil
+        assert(type(win.last_settings_state.reset_fonts_callback) == "function",
+            "settings must show Reset default fonts when custom font is active")
+        win.last_settings_state.reset_fonts_callback()
+        assert.is_nil(opts.ui_font)
+        assert.is_nil(opts.body_font)
+        win.view_mode = "result"
+        win:rebuildUI()
 
         -- Cross-reference link navigation pushes stack and goBackWord restores previous entry
         assert.is_true(win.search_bar_shown, "result view must show search bar")
@@ -1813,23 +1811,33 @@ describe("zhdict standalone plugin", function()
         next_tick_callbacks = {}
         assert.is_true(downloaded_raw ~= nil and downloaded_raw.name == "JMdict")
 
-        -- Help guide opens TextViewer across all 5 languages
+        -- Full-screen card Guide across all 5 languages with 3 tabs and Back/Close navigation
         local langs = { "zh_TW", "zh_CN", "en", "ja", "ko" }
         for i = 1, #langs do
             fake_store.zhdict_ui_lang = langs[i]
             win:openDictGuide()
-            local viewer = shown_widgets[#shown_widgets]
-            assert.are.equal("textviewer", viewer._kind)
-            assert(type(viewer.text) == "string" and #viewer.text > 100, "guide text must be non-empty for " .. langs[i])
-            assert(viewer.text:find("KOReader", 1, true), "guide must explain KOReader copies for " .. langs[i])
-            assert.are.equal(1, #viewer.buttons_table)
-            assert.is_true(type(viewer.buttons_table[1][1].callback) == "function")
-            assert.are.equal(l10n_fn("Close"), viewer.buttons_table[1][1].text)
+            assert.are.equal("guide", win.view_mode, "guide must open full-screen card view")
+            local g_start = win.last_guide_state
+            assert.are.equal("start", g_start.tab)
+            assert.are.equal(3, #g_start.cards)
+            assert(g_start.cards[3].body:find("KOReader", 1, true), "guide must explain KOReader path for " .. langs[i])
+            assert.are.equal(l10n_fn("Close"), win.last_footer_buttons[1][1].text)
+
+            g_start.tabs.tips.callback()
+            assert.are.equal("tips", win.last_guide_state.tab)
+            assert.are.equal(3, #win.last_guide_state.cards)
+
+            win.last_guide_state.tabs.dicts.callback()
+            assert.are.equal("dicts", win.last_guide_state.tab)
+            assert.are.equal(3, #win.last_guide_state.cards)
+            assert(win.last_guide_state.cards[2].body:find("KOReader", 1, true),
+                "dicts guide tab must explain KOReader shared folder for " .. langs[i])
+            assert(type(win.last_guide_state.cards[3].action_callback) == "function",
+                "license card must expose Data and license action")
         end
         win:openDictGuide(true)
-        local return_viewer = shown_widgets[#shown_widgets]
-        assert.are.equal(l10n_fn("Back"), return_viewer.buttons_table[1][1].text)
-        return_viewer.buttons_table[1][1].callback()
+        assert.are.equal(l10n_fn("Back"), win.last_footer_buttons[1][1].text)
+        win.last_footer_buttons[1][1].callback()
         assert.are.equal("dict_mgr", win.view_mode, "Back from guide must return to dictionary manager")
         fake_store.zhdict_ui_lang = nil
     end)

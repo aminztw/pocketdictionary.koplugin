@@ -240,6 +240,11 @@ function ZhDictWindow:init()
     self.dict_mgr_curated_page = 1
     self.dict_mgr_fetch_err = nil
     self.dict_mgr_return_view = "home"
+    self.settings_tab = "appearance"
+    self.settings_return_view = "home"
+    self.guide_tab = "start"
+    self.guide_return_view = "home"
+    self.guide_return_to_picker = false
     self.history_page = 1
     self.favorites_page = 1
     self.scroll_widget = nil
@@ -1290,48 +1295,28 @@ function ZhDictWindow:showConfirm(opts)
     return false
 end
 
-function ZhDictWindow:openDictGuide(return_to_picker)
+function ZhDictWindow:openDictGuide(return_to_picker, tab)
     self:closeInlineKeyboard()
-    local title = self:t("Dictionary Guide")
-    local body = self:t("GUIDE_BODY")
-    local ok, TextViewer = pcall(require, "ui/widget/textviewer")
-    if ok and TextViewer then
-        local tv
-        local ok_tv, created = pcall(function()
-            return TextViewer:new{
-                title = title,
-                text = body,
-                width = math.floor(Screen:getWidth() * 0.92),
-                height = math.floor(Screen:getHeight() * 0.86),
-                show_menu = false,
-                buttons_table = {
-                    {
-                        {
-                            text = self:t(return_to_picker and "Back" or "Close"),
-                            callback = function()
-                                if tv then
-                                    if tv.onClose then
-                                        tv:onClose()
-                                    else
-                                        UIManager:close(tv)
-                                    end
-                                end
-                                if return_to_picker then
-                                    self:openDictionaryPicker(true)
-                                end
-                            end,
-                        },
-                    },
-                },
-            }
-        end)
-        if ok_tv and created then
-            tv = created
-            UIManager:show(tv)
-            return
+    if return_to_picker then
+        self.guide_return_to_picker = true
+        self.guide_return_view = "dict_mgr"
+    elseif self.view_mode ~= "guide" then
+        self.guide_return_to_picker = false
+        if self.view_mode == "result" and self.current_query then
+            self.guide_return_view = "result"
+        elseif self.view_mode == "settings" or self.view_mode == "dict_mgr" then
+            self.guide_return_view = self.view_mode
+        else
+            self.guide_return_view = "home"
         end
     end
-    self:showInfo(title .. "\n\n" .. body)
+    if type(tab) == "string" and (tab == "start" or tab == "tips" or tab == "dicts") then
+        self.guide_tab = tab
+    else
+        self.guide_tab = "start"
+    end
+    self.view_mode = "guide"
+    self:rebuildUI()
 end
 
 function ZhDictWindow:confirmDeleteDictionary(entry)
@@ -2225,270 +2210,24 @@ function ZhDictWindow:openLanguagePicker()
     UIManager:show(picker)
 end
 
-function ZhDictWindow:openSettingsMenu()
+function ZhDictWindow:openSettingsMenu(tab)
     self:closeInlineKeyboard()
-    local opts = self.get_options()
-    local sizes = self:getFontSizes()
-    local dialog
-
-    local function applyAndReopen(action)
-        UIManager:close(dialog)
-        action()
-        self:rebuildUI()
-        self:openSettingsMenu()
-    end
-
-    local font_row = {}
-    for i = 1, #FONT_SIZE_ORDER do
-        local key = FONT_SIZE_ORDER[i]
-        local label = self:fontSizeLabel(key)
-        if opts.font_size == key then
-            label = "✓ " .. label
+    if self.view_mode ~= "settings" then
+        if self.view_mode == "result" and self.current_query then
+            self.settings_return_view = "result"
+        elseif self.view_mode == "dict_mgr" then
+            self.settings_return_view = "dict_mgr"
+        else
+            self.settings_return_view = "home"
         end
-        font_row[#font_row + 1] = {
-            text = label,
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("font_size", key)
-                    self.set_option("body_font_size", nil)
-                end)
-            end,
-        }
     end
-
-    local font_stepper_row = {
-        {
-            text = "- 2",
-            enabled = (sizes.def_px > BODY_FONT_PX_MIN),
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("body_font_size", math.max(BODY_FONT_PX_MIN, sizes.def_px - BODY_FONT_PX_STEP))
-                end)
-            end,
-        },
-        {
-            text = string.format(self:t("%s: %s"), self:t("Body size"), tostring(sizes.def_px)),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("body_font_size", nil)
-                end)
-            end,
-        },
-        {
-            text = "+ 2",
-            enabled = (sizes.def_px < BODY_FONT_PX_MAX),
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("body_font_size", math.min(BODY_FONT_PX_MAX, sizes.def_px + BODY_FONT_PX_STEP))
-                end)
-            end,
-        },
-    }
-
-    local dir_labels = {
-        both = self:t("Dir: Both"),
-        s2t = self:t("Dir: S→T"),
-        t2s = self:t("Dir: T→S"),
-    }
-    local script_labels = {
-        raw = self:t("Script: Raw"),
-        trad = self:t("Script: Trad"),
-        simp = self:t("Script: Simp"),
-    }
-    local dir_row = {}
-    for i = 1, #DIRECTION_ORDER do
-        local dir = DIRECTION_ORDER[i]
-        local label = dir_labels[dir]
-        if opts.direction == dir then
-            label = "✓ " .. label
-        end
-        dir_row[#dir_row + 1] = {
-            text = label,
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("direction", dir)
-                end)
-            end,
-        }
+    if tab == "appearance" or tab == "chinese" then
+        self.settings_tab = tab
+    elseif self.view_mode ~= "settings" then
+        self.settings_tab = "appearance"
     end
-
-    local zh_toggle_row = {
-        {
-            text = (opts.variants and "✓ " or "") .. self:t("Toggle: Variants"),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                applyAndReopen(function()
-                    self.toggle_option("variants")
-                end)
-            end,
-        },
-        {
-            text = (opts.erhua and "✓ " or "") .. self:t("Toggle: Erhua"),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                applyAndReopen(function()
-                    self.toggle_option("erhua")
-                end)
-            end,
-        },
-    }
-
-    local lookup_input_hint = {
-        {
-            text = self:t("Examples: 图书馆 can also find 圖書館"),
-            enabled = false,
-            font_size = math.max(14, math.min(sizes.banner_px, 18)),
-        },
-    }
-
-    local lang_behavior_row = {
-        {
-            text = string.format(self:t("%s: %s"), self:t("UI language"), self:uiLangLabel(opts.ui_lang)),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                UIManager:close(dialog)
-                self:openLanguagePicker()
-            end,
-        },
-    }
-
-    local dict_help_row = {
-        {
-            text = self:t("Manage all dicts"),
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                UIManager:close(dialog)
-                self:openDictionaryPicker()
-            end,
-        },
-        {
-            text = self:t("Guide"),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                UIManager:close(dialog)
-                self:openDictGuide()
-            end,
-        },
-    }
-
-    local font_select_row = {
-        {
-            text = string.format(self:t("%s: %s"), self:t("UI font"), self:fontShortLabel("ui_font")),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                UIManager:close(dialog)
-                self:openFontPicker("ui_font", 1)
-            end,
-        },
-        {
-            text = string.format(self:t("%s: %s"), self:t("Body font"), self:fontShortLabel("body_font")),
-            font_size = math.min(sizes.ui_px, 21),
-            callback = function()
-                UIManager:close(dialog)
-                self:openFontPicker("body_font", 1)
-            end,
-        },
-    }
-
-    local cur_script = opts.display_script or "raw"
-    local script_row = {}
-    for i = 1, #DISPLAY_SCRIPT_ORDER do
-        local sk = DISPLAY_SCRIPT_ORDER[i]
-        local label = script_labels[sk]
-        if cur_script == sk then
-            label = "✓ " .. label
-        end
-        script_row[#script_row + 1] = {
-            text = label,
-            font_size = math.min(sizes.ui_px, 22),
-            callback = function()
-                applyAndReopen(function()
-                    self.set_option("display_script", sk)
-                end)
-            end,
-        }
-    end
-    local display_hint = {
-        {
-            text = self:t("Display only: does not change dictionary matching"),
-            enabled = false,
-            font_size = math.max(14, math.min(sizes.banner_px, 18)),
-        },
-    }
-
-    local header_size = math.min(sizes.banner_px, 19)
-    local function openChineseLookupSettings()
-        UIManager:close(dialog)
-        local lookup_dialog
-        lookup_dialog = ButtonDialog:new{
-            title = self:t("S/T & lookup rules"),
-            buttons = {
-                { {
-                    text = self:t("Chinese-only options; other languages are unchanged"),
-                    enabled = false,
-                    font_size = math.max(14, math.min(sizes.banner_px, 18)),
-                } },
-                lookup_input_hint,
-                dir_row,
-                zh_toggle_row,
-                display_hint,
-                script_row,
-                { {
-                    text = self:t("Close"),
-                    callback = function()
-                        UIManager:close(lookup_dialog)
-                        self:openSettingsMenu()
-                    end,
-                } },
-            },
-        }
-        UIManager:show(lookup_dialog)
-    end
-    local lookup_summary = string.format(
-        self:t("%s: %s"),
-        self:t("S/T & lookup rules"),
-        dir_labels[opts.direction] or dir_labels.both
-    )
-    local panel_buttons = {
-        { { text = "[ " .. self:t("Appearance & language") .. " ]", enabled = false, font_size = header_size } },
-        font_row,
-        font_stepper_row,
-        font_select_row,
-    }
-    if (type(opts.ui_font) == "string" and opts.ui_font ~= "")
-        or (type(opts.body_font) == "string" and opts.body_font ~= "") then
-        panel_buttons[#panel_buttons + 1] = {
-            {
-                text = self:t("Reset default fonts"),
-                font_size = math.min(sizes.ui_px, 21),
-                callback = function()
-                    applyAndReopen(function()
-                        self.set_option("ui_font", nil)
-                        self.set_option("body_font", nil)
-                    end)
-                end,
-            },
-        }
-    end
-    panel_buttons[#panel_buttons + 1] = lang_behavior_row
-    panel_buttons[#panel_buttons + 1] = { {
-        text = lookup_summary,
-        font_size = math.min(sizes.ui_px, 21),
-        callback = openChineseLookupSettings,
-    } }
-    panel_buttons[#panel_buttons + 1] = { { text = "[ " .. self:t("Dictionaries & help") .. " ]", enabled = false, font_size = header_size } }
-    panel_buttons[#panel_buttons + 1] = dict_help_row
-
-    dialog = ButtonDialog:new{
-        title = self:t("Settings"),
-        buttons = panel_buttons,
-    }
-    UIManager:show(dialog)
+    self.view_mode = "settings"
+    self:rebuildUI()
 end
 
 function ZhDictWindow:openResultJumpMenu()
@@ -3302,6 +3041,793 @@ function ZhDictWindow:dictManagerCuratedPerPage()
     local meta_px = math.max(13, sizes.banner_px - 2)
     local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 48)
     return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
+end
+
+function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
+    local seg_border = Screen:scaleBySize(1)
+    local div_w = Screen:scaleBySize(1)
+    local tab_count = #tab_specs
+    local tab_w = math.max(64, math.floor((inner_w - seg_border * 2 - div_w * (tab_count - 1)) / tab_count))
+    local tab_fs = math.min(sizes.ui_px, (tab_count >= 3) and 19 or 21)
+
+    local built_tabs = {}
+    local tab_h = Screen:scaleBySize(42)
+    for i = 1, #tab_specs do
+        local spec = tab_specs[i]
+        local display = spec.active and ("✓ " .. spec.label) or spec.label
+        local bg = spec.active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE
+        local btn = Button:new{
+            text = display,
+            text_font_face = ui_face_name,
+            text_font_size = tab_fs,
+            text_font_bold = spec.active,
+            width = tab_w,
+            max_width = math.max(36, tab_w - Screen:scaleBySize(10)),
+            bordersize = 0,
+            padding_v = Screen:scaleBySize(10),
+            padding_h = Screen:scaleBySize(4),
+            margin = 0,
+            background = bg,
+            show_parent = self,
+            callback = spec.callback,
+        }
+        local wrap = FrameContainer:new{
+            width = tab_w,
+            bordersize = 0,
+            padding = 0,
+            margin = 0,
+            background = bg,
+            btn,
+        }
+        built_tabs[i] = wrap
+        tab_h = math.max(tab_h, widgetHeight(wrap, Screen:scaleBySize(42)))
+    end
+
+    local seg_children = { align = "center" }
+    for i = 1, #built_tabs do
+        if i > 1 then
+            seg_children[#seg_children + 1] = LineWidget:new{
+                dimen = Geom:new{ w = div_w, h = tab_h },
+                background = Blitbuffer.COLOR_GRAY,
+            }
+        end
+        seg_children[#seg_children + 1] = built_tabs[i]
+    end
+    return FrameContainer:new{
+        width = inner_w,
+        radius = Screen:scaleBySize(12),
+        bordersize = seg_border,
+        color = Blitbuffer.COLOR_DARK_GRAY,
+        background = Blitbuffer.COLOR_WHITE,
+        padding = 0,
+        margin = 0,
+        HorizontalGroup:new(seg_children),
+    }
+end
+
+function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
+    opts_pill = opts_pill or {}
+    local pill_w = opts_pill.width or Screen:scaleBySize(108)
+    local bg = opts_pill.background or Blitbuffer.COLOR_WHITE
+    local btn = Button:new{
+        text = text,
+        enabled = opts_pill.enabled ~= false,
+        text_font_face = ui_face_name,
+        text_font_size = math.min(opts_pill.font_size or sizes.banner_px, 19),
+        text_font_bold = opts_pill.bold == true,
+        width = math.max(24, pill_w - Screen:scaleBySize(8)),
+        max_width = math.max(24, pill_w - Screen:scaleBySize(12)),
+        bordersize = 0,
+        padding_v = Screen:scaleBySize(opts_pill.padding_v or 7),
+        padding_h = Screen:scaleBySize(4),
+        margin = 0,
+        background = bg,
+        show_parent = self,
+        callback = cb,
+    }
+    return FrameContainer:new{
+        width = pill_w,
+        radius = Screen:scaleBySize(opts_pill.radius or 14),
+        bordersize = Screen:scaleBySize(opts_pill.bordersize or 1),
+        color = opts_pill.color or Blitbuffer.COLOR_DARK_GRAY,
+        background = bg,
+        padding_top = Screen:scaleBySize(1),
+        padding_bottom = Screen:scaleBySize(1),
+        padding_left = Screen:scaleBySize(4),
+        padding_right = Screen:scaleBySize(4),
+        margin = 0,
+        btn,
+    }
+end
+
+function ZhDictWindow:buildSettingsBody(content_w, body_h)
+    local sizes = self:getFontSizes()
+    local ui_face_name = self:getUiFaceName()
+    local opts = self.get_options()
+    local outer_pad = Screen:scaleBySize(16)
+    local inner_w = math.max(180, content_w - outer_pad * 2)
+    local card_pad_h = Screen:scaleBySize(16)
+    local card_inner_w = math.max(140, inner_w - card_pad_h * 2 - Screen:scaleBySize(2))
+    local active_tab = (self.settings_tab == "chinese") and "chinese" or "appearance"
+    self.settings_tab = active_tab
+
+    local state = {
+        tab = active_tab,
+        tabs = {},
+        font_presets = {},
+        stepper = {},
+        font_pickers = {},
+        reset_fonts_callback = nil,
+        language_callback = nil,
+        direction_buttons = {},
+        variants_toggle = nil,
+        erhua_toggle = nil,
+        script_buttons = {},
+    }
+
+    local switch_appearance = function()
+        self.settings_tab = "appearance"
+        self:rebuildUI()
+    end
+    local switch_chinese = function()
+        self.settings_tab = "chinese"
+        self:rebuildUI()
+    end
+
+    local tab_specs = {
+        {
+            key = "appearance",
+            label = self:t("Appearance & language"),
+            active = (active_tab == "appearance"),
+            callback = switch_appearance,
+        },
+        {
+            key = "chinese",
+            label = self:t("Chinese lookup"),
+            active = (active_tab == "chinese"),
+            callback = switch_chinese,
+        },
+    }
+    state.tabs.appearance = tab_specs[1]
+    state.tabs.chinese = tab_specs[2]
+
+    local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
+    local items = {
+        align = "left",
+        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        seg_bar,
+        VerticalSpan:new{ width = Screen:scaleBySize(14) },
+    }
+
+    local function applyOption(fn)
+        fn()
+        self:rebuildUI()
+    end
+
+    local function buildPillRow(specs, gap_dp)
+        local gap = Screen:scaleBySize(gap_dp or 8)
+        local n = #specs
+        local w = math.max(52, math.floor((card_inner_w - gap * (n - 1)) / n))
+        local row_items = { align = "center" }
+        for i = 1, n do
+            local sp = specs[i]
+            if i > 1 then
+                row_items[#row_items + 1] = HorizontalSpan:new{ width = gap }
+            end
+            local is_on = sp.active == true
+            row_items[#row_items + 1] = self:buildChoicePill(
+                is_on and ("✓ " .. sp.label) or sp.label,
+                is_on and {
+                    width = w,
+                    bordersize = 2,
+                    color = Blitbuffer.COLOR_BLACK,
+                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                    bold = true,
+                    enabled = sp.enabled,
+                } or {
+                    width = w,
+                    bordersize = 1,
+                    color = Blitbuffer.COLOR_GRAY,
+                    background = Blitbuffer.COLOR_WHITE,
+                    bold = false,
+                    enabled = sp.enabled,
+                },
+                sizes,
+                ui_face_name,
+                sp.callback
+            )
+        end
+        return HorizontalGroup:new(row_items)
+    end
+
+    local function buildActionRow(label_text, sub_text, pill_label, pill_opts, cb)
+        local pill_w = math.min(Screen:scaleBySize(108), math.floor(card_inner_w * 0.30))
+        local gap = Screen:scaleBySize(10)
+        local left_w = math.max(80, card_inner_w - pill_w - gap)
+        local text_nodes = {
+            align = "left",
+            TextWidget:new{
+                text = label_text,
+                face = self:getUiFace(sizes.ui_px),
+                bold = false,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = left_w,
+            },
+        }
+        if sub_text and sub_text ~= "" then
+            text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+            text_nodes[#text_nodes + 1] = TextWidget:new{
+                text = sub_text,
+                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                max_width = left_w,
+            }
+        end
+        local left_box = TappableBox:new{
+            FrameContainer:new{
+                width = left_w,
+                bordersize = 0,
+                padding = 0,
+                margin = 0,
+                background = Blitbuffer.COLOR_WHITE,
+                VerticalGroup:new(text_nodes),
+            },
+            on_tap = cb,
+            on_hold = cb,
+        }
+        local merged_pill = {}
+        for k, v in pairs(pill_opts or {}) do merged_pill[k] = v end
+        merged_pill.width = pill_w
+        local pill = self:buildChoicePill(pill_label, merged_pill, sizes, ui_face_name, cb)
+        return HorizontalGroup:new{
+            align = "center",
+            left_box,
+            HorizontalSpan:new{ width = gap },
+            pill,
+        }
+    end
+
+    if active_tab == "appearance" then
+        local preset_specs = {}
+        for i = 1, #FONT_SIZE_ORDER do
+            local key = FONT_SIZE_ORDER[i]
+            local cb = function()
+                applyOption(function()
+                    self.set_option("font_size", key)
+                    self.set_option("body_font_size", nil)
+                end)
+            end
+            preset_specs[i] = {
+                key = key,
+                label = self:fontSizeLabel(key),
+                active = (opts.font_size == key),
+                callback = cb,
+            }
+            state.font_presets[i] = preset_specs[i]
+        end
+
+        local minus_cb = function()
+            applyOption(function()
+                self.set_option("body_font_size", math.max(BODY_FONT_PX_MIN, sizes.def_px - BODY_FONT_PX_STEP))
+            end)
+        end
+        local reset_size_cb = function()
+            applyOption(function()
+                self.set_option("body_font_size", nil)
+            end)
+        end
+        local plus_cb = function()
+            applyOption(function()
+                self.set_option("body_font_size", math.min(BODY_FONT_PX_MAX, sizes.def_px + BODY_FONT_PX_STEP))
+            end)
+        end
+        local body_size_label = string.format(self:t("%s: %s"), self:t("Body size"), tostring(sizes.def_px))
+        state.stepper = {
+            minus = { text = "- 2", enabled = (sizes.def_px > BODY_FONT_PX_MIN), callback = minus_cb },
+            value = { text = body_size_label, callback = reset_size_cb },
+            plus = { text = "+ 2", enabled = (sizes.def_px < BODY_FONT_PX_MAX), callback = plus_cb },
+        }
+
+        local step_gap = Screen:scaleBySize(8)
+        local step_side_w = math.min(Screen:scaleBySize(84), math.floor(card_inner_w * 0.24))
+        local step_mid_w = math.max(80, card_inner_w - step_side_w * 2 - step_gap * 2)
+        local stepper_row = HorizontalGroup:new{
+            align = "center",
+            self:buildChoicePill("- 2", {
+                width = step_side_w,
+                bordersize = 1,
+                color = (sizes.def_px > BODY_FONT_PX_MIN) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
+                bold = true,
+                enabled = (sizes.def_px > BODY_FONT_PX_MIN),
+            }, sizes, ui_face_name, minus_cb),
+            HorizontalSpan:new{ width = step_gap },
+            self:buildChoicePill(body_size_label, {
+                width = step_mid_w,
+                bordersize = 1,
+                color = Blitbuffer.COLOR_GRAY,
+                background = Blitbuffer.COLOR_LIGHT_GRAY,
+            }, sizes, ui_face_name, reset_size_cb),
+            HorizontalSpan:new{ width = step_gap },
+            self:buildChoicePill("+ 2", {
+                width = step_side_w,
+                bordersize = 1,
+                color = (sizes.def_px < BODY_FONT_PX_MAX) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
+                bold = true,
+                enabled = (sizes.def_px < BODY_FONT_PX_MAX),
+            }, sizes, ui_face_name, plus_cb),
+        }
+
+        local size_card_body = VerticalGroup:new{
+            align = "left",
+            TextWidget:new{
+                text = self:t("Text size"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            buildPillRow(preset_specs, 8),
+            VerticalSpan:new{ width = Screen:scaleBySize(12) },
+            TextWidget:new{
+                text = self:t("Tap the size to reset to preset"),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
+            stepper_row,
+        }
+        items[#items + 1] = makeCard(size_card_body, inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        local ui_font_cb = function()
+            self:openFontPicker("ui_font", 1)
+        end
+        local body_font_cb = function()
+            self:openFontPicker("body_font", 1)
+        end
+        state.font_pickers.ui_font = { label = self:fontShortLabel("ui_font"), callback = ui_font_cb }
+        state.font_pickers.body_font = { label = self:fontShortLabel("body_font"), callback = body_font_cb }
+
+        local font_nodes = {
+            align = "left",
+            TextWidget:new{
+                text = self:t("Fonts"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            buildActionRow(
+                self:t("UI font"),
+                self:fontShortLabel("ui_font"),
+                self:t("Choose"),
+                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+                ui_font_cb
+            ),
+            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            makeSeparator(card_inner_w, 1, Blitbuffer.COLOR_LIGHT_GRAY),
+            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            buildActionRow(
+                self:t("Body font"),
+                self:fontShortLabel("body_font"),
+                self:t("Choose"),
+                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+                body_font_cb
+            ),
+        }
+        if (type(opts.ui_font) == "string" and opts.ui_font ~= "")
+            or (type(opts.body_font) == "string" and opts.body_font ~= "") then
+            local reset_cb = function()
+                applyOption(function()
+                    self.set_option("ui_font", nil)
+                    self.set_option("body_font", nil)
+                end)
+            end
+            state.reset_fonts_callback = reset_cb
+            font_nodes[#font_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            font_nodes[#font_nodes + 1] = self:buildChoicePill(
+                self:t("Reset default fonts"),
+                {
+                    width = card_inner_w,
+                    bordersize = 1,
+                    color = Blitbuffer.COLOR_DARK_GRAY,
+                },
+                sizes,
+                ui_face_name,
+                reset_cb
+            )
+        end
+        items[#items + 1] = makeCard(VerticalGroup:new(font_nodes), inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        local lang_cb = function()
+            self:openLanguagePicker()
+        end
+        state.language_callback = lang_cb
+        local lang_card_body = buildActionRow(
+            self:t("UI language"),
+            self:uiLangLabel(opts.ui_lang),
+            self:t("Switch"),
+            { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+            lang_cb
+        )
+        items[#items + 1] = makeCard(lang_card_body, inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+    else
+        items[#items + 1] = TextWidget:new{
+            text = self:t("Chinese-only options; other languages are unchanged"),
+            face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            max_width = inner_w,
+        }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        local dir_labels = {
+            both = self:t("Dir: Both"),
+            s2t = self:t("Dir: S→T"),
+            t2s = self:t("Dir: T→S"),
+        }
+        local dir_specs = {}
+        for i = 1, #DIRECTION_ORDER do
+            local dir = DIRECTION_ORDER[i]
+            local cb = function()
+                applyOption(function()
+                    self.set_option("direction", dir)
+                end)
+            end
+            dir_specs[i] = {
+                key = dir,
+                label = dir_labels[dir],
+                active = (opts.direction == dir),
+                callback = cb,
+            }
+            state.direction_buttons[i] = dir_specs[i]
+        end
+        local dir_card_body = VerticalGroup:new{
+            align = "left",
+            TextWidget:new{
+                text = self:t("Conversion direction"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(4) },
+            TextBoxWidget:new{
+                text = self:t("Examples: 图书馆 can also find 圖書館"),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                width = card_inner_w,
+                alignment = "left",
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            buildPillRow(dir_specs, 8),
+        }
+        items[#items + 1] = makeCard(dir_card_body, inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        local variants_cb = function()
+            applyOption(function()
+                self.toggle_option("variants")
+            end)
+        end
+        local erhua_cb = function()
+            applyOption(function()
+                self.toggle_option("erhua")
+            end)
+        end
+        state.variants_toggle = { active = (opts.variants == true), callback = variants_cb }
+        state.erhua_toggle = { active = (opts.erhua == true), callback = erhua_cb }
+
+        local function togglePillOpts(on)
+            if on then
+                return { bordersize = 2, color = Blitbuffer.COLOR_BLACK, background = Blitbuffer.COLOR_WHITE, bold = true }
+            end
+            return { bordersize = 1, color = Blitbuffer.COLOR_GRAY, background = Blitbuffer.COLOR_LIGHT_GRAY, bold = false }
+        end
+
+        local tol_card_body = VerticalGroup:new{
+            align = "left",
+            TextWidget:new{
+                text = self:t("Smart tolerance"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            buildActionRow(
+                self:t("Taiwan & variant characters"),
+                nil,
+                opts.variants and ("✓ " .. self:t("On")) or self:t("Off"),
+                togglePillOpts(opts.variants),
+                variants_cb
+            ),
+            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            makeSeparator(card_inner_w, 1, Blitbuffer.COLOR_LIGHT_GRAY),
+            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            buildActionRow(
+                self:t("Strip trailing erhua (兒/儿)"),
+                nil,
+                opts.erhua and ("✓ " .. self:t("On")) or self:t("Off"),
+                togglePillOpts(opts.erhua),
+                erhua_cb
+            ),
+        }
+        items[#items + 1] = makeCard(tol_card_body, inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        local script_labels = {
+            raw = self:t("Script: Raw"),
+            trad = self:t("Script: Trad"),
+            simp = self:t("Script: Simp"),
+        }
+        local cur_script = opts.display_script or "raw"
+        local script_specs = {}
+        for i = 1, #DISPLAY_SCRIPT_ORDER do
+            local sk = DISPLAY_SCRIPT_ORDER[i]
+            local cb = function()
+                applyOption(function()
+                    self.set_option("display_script", sk)
+                end)
+            end
+            script_specs[i] = {
+                key = sk,
+                label = script_labels[sk],
+                active = (cur_script == sk),
+                callback = cb,
+            }
+            state.script_buttons[i] = script_specs[i]
+        end
+        local script_card_body = VerticalGroup:new{
+            align = "left",
+            TextWidget:new{
+                text = self:t("Definition display"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(4) },
+            TextBoxWidget:new{
+                text = self:t("Display only: does not change dictionary matching"),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                width = card_inner_w,
+                alignment = "left",
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            buildPillRow(script_specs, 8),
+        }
+        items[#items + 1] = makeCard(script_card_body, inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+    end
+
+    self.last_settings_state = state
+
+    return FrameContainer:new{
+        width = content_w,
+        height = body_h,
+        bordersize = 0,
+        padding_top = 0,
+        padding_bottom = 0,
+        padding_left = outer_pad,
+        padding_right = outer_pad,
+        margin = 0,
+        background = Blitbuffer.COLOR_WHITE,
+        VerticalGroup:new(items),
+    }
+end
+
+function ZhDictWindow:buildGuideBody(content_w, body_h)
+    local sizes = self:getFontSizes()
+    local ui_face_name = self:getUiFaceName()
+    local outer_pad = Screen:scaleBySize(16)
+    local inner_w = math.max(180, content_w - outer_pad * 2)
+    local card_pad_h = Screen:scaleBySize(16)
+    local card_inner_w = math.max(140, inner_w - card_pad_h * 2 - Screen:scaleBySize(2))
+    local active_tab = self.guide_tab or "start"
+    if active_tab ~= "start" and active_tab ~= "tips" and active_tab ~= "dicts" then
+        active_tab = "start"
+    end
+    self.guide_tab = active_tab
+
+    local tab_specs = {
+        {
+            key = "start",
+            label = self:t("Quick Start"),
+            active = (active_tab == "start"),
+            callback = function()
+                self.guide_tab = "start"
+                self:rebuildUI()
+            end,
+        },
+        {
+            key = "tips",
+            label = self:t("Search Tips"),
+            active = (active_tab == "tips"),
+            callback = function()
+                self.guide_tab = "tips"
+                self:rebuildUI()
+            end,
+        },
+        {
+            key = "dicts",
+            label = self:t("Dictionaries & License"),
+            active = (active_tab == "dicts"),
+            callback = function()
+                self.guide_tab = "dicts"
+                self:rebuildUI()
+            end,
+        },
+    }
+
+    local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
+    local items = {
+        align = "left",
+        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        seg_bar,
+        VerticalSpan:new{ width = Screen:scaleBySize(14) },
+    }
+
+    local card_defs
+    if active_tab == "start" then
+        card_defs = {
+            { title = self:t("GUIDE_START_1_TITLE"), body = self:t("GUIDE_START_1_BODY") },
+            { title = self:t("GUIDE_START_2_TITLE"), body = self:t("GUIDE_START_2_BODY") },
+            { title = self:t("GUIDE_START_3_TITLE"), body = self:t("GUIDE_START_3_BODY") },
+        }
+    elseif active_tab == "tips" then
+        card_defs = {
+            { title = self:t("GUIDE_TIPS_1_TITLE"), body = self:t("GUIDE_TIPS_1_BODY") },
+            { title = self:t("GUIDE_TIPS_2_TITLE"), body = self:t("GUIDE_TIPS_2_BODY") },
+            { title = self:t("GUIDE_TIPS_3_TITLE"), body = self:t("GUIDE_TIPS_3_BODY") },
+        }
+    else
+        card_defs = {
+            { title = self:t("GUIDE_DICT_1_TITLE"), body = self:t("GUIDE_DICT_1_BODY") },
+            { title = self:t("GUIDE_DICT_2_TITLE"), body = self:t("GUIDE_DICT_2_BODY") },
+            {
+                title = self:t("GUIDE_DICT_3_TITLE"),
+                body = self:t("GUIDE_DICT_3_BODY"),
+                action_label = self:t("Data and license"),
+                action_callback = function()
+                    self:openDataLicensePage()
+                end,
+            },
+        }
+    end
+
+    local state = {
+        tab = active_tab,
+        tabs = {
+            start = tab_specs[1],
+            tips = tab_specs[2],
+            dicts = tab_specs[3],
+        },
+        cards = {},
+        return_to_picker = self.guide_return_to_picker == true,
+        return_view = self.guide_return_view or "home",
+    }
+
+    local title_fs = math.min(sizes.ui_px, 21)
+    local body_fs = math.max(14, math.min(sizes.banner_px, 18))
+
+    for i = 1, #card_defs do
+        local def = card_defs[i]
+        local nodes = {
+            align = "left",
+            TextBoxWidget:new{
+                text = def.title,
+                face = self:getUiFace(title_fs),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                width = card_inner_w,
+                alignment = "left",
+            },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
+            TextBoxWidget:new{
+                text = def.body,
+                face = self:getUiFace(body_fs),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                width = card_inner_w,
+                alignment = "left",
+            },
+        }
+        if def.action_label and def.action_callback then
+            nodes[#nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            nodes[#nodes + 1] = self:buildChoicePill(
+                def.action_label,
+                {
+                    width = math.min(Screen:scaleBySize(180), card_inner_w),
+                    bordersize = 1,
+                    color = Blitbuffer.COLOR_DARK_GRAY,
+                },
+                sizes,
+                ui_face_name,
+                def.action_callback
+            )
+        end
+        items[#items + 1] = makeCard(VerticalGroup:new(nodes), inner_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 12,
+            padding_bottom = 12,
+            padding_left = 16,
+            padding_right = 16,
+        })
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        state.cards[i] = {
+            title = def.title,
+            body = def.body,
+            action_callback = def.action_callback,
+        }
+    end
+
+    self.last_guide_state = state
+
+    return FrameContainer:new{
+        width = content_w,
+        height = body_h,
+        bordersize = 0,
+        padding_top = 0,
+        padding_bottom = 0,
+        padding_left = outer_pad,
+        padding_right = outer_pad,
+        margin = 0,
+        background = Blitbuffer.COLOR_WHITE,
+        VerticalGroup:new(items),
+    }
 end
 
 function ZhDictWindow:buildDictManagerBody(content_w, body_h)
@@ -4517,6 +5043,67 @@ function ZhDictWindow:buildFooterButtons(body_h)
         return spec
     end
 
+    if self.view_mode == "settings" then
+        return {
+            {
+                withIcon({
+                    text = self:t("Back"),
+                    callback = function()
+                        self.view_mode = self.settings_return_view or "home"
+                        self:rebuildUI()
+                    end,
+                }, "chevron.left"),
+                withIcon({
+                    text = self:t("Manage all dicts"),
+                    callback = function()
+                        self:openDictionaryPicker()
+                    end,
+                }, "appbar.menu"),
+                withIcon({
+                    text = self:t("Guide"),
+                    callback = function()
+                        self:openDictGuide()
+                    end,
+                }, "info"),
+                home_btn,
+            },
+        }
+    end
+
+    if self.view_mode == "guide" then
+        local back_label = self.guide_return_to_picker and self:t("Back") or self:t("Close")
+        local back_cb = function()
+            if self.guide_return_to_picker then
+                self:openDictionaryPicker(true)
+            else
+                self.view_mode = self.guide_return_view or "home"
+                self:rebuildUI()
+            end
+        end
+        local row = {
+            withIcon({
+                text = back_label,
+                callback = back_cb,
+            }, "chevron.left"),
+        }
+        if not self.guide_return_to_picker then
+            row[#row + 1] = withIcon({
+                text = self:t("Manage all dicts"),
+                callback = function()
+                    self:openDictionaryPicker()
+                end,
+            }, "appbar.menu")
+        end
+        row[#row + 1] = {
+            text = self:t("Settings"),
+            callback = function()
+                self:openSettingsMenu()
+            end,
+        }
+        row[#row + 1] = home_btn
+        return { row }
+    end
+
     if self.view_mode == "dict_mgr" then
         local data = self:collectDictManagerData()
         local row = {}
@@ -5074,7 +5661,10 @@ function ZhDictWindow:rebuildUI()
 
     local is_home = self:isHomeView()
     local is_dict_mgr = (self.view_mode == "dict_mgr")
-    self.search_bar_shown = (not is_home) and (not is_dict_mgr)
+    local is_settings = (self.view_mode == "settings")
+    local is_guide = (self.view_mode == "guide")
+    local is_utility_page = is_dict_mgr or is_settings or is_guide
+    self.search_bar_shown = (not is_home) and (not is_utility_page)
 
     local title_bar
     if is_home then
@@ -5091,20 +5681,42 @@ function ZhDictWindow:rebuildUI()
             end,
             show_parent = self,
         }
-    elseif is_dict_mgr then
+    elseif is_utility_page then
+        local util_title
+        local util_back_cb
+        if is_dict_mgr then
+            util_title = self:t("Dictionaries")
+            util_back_cb = function()
+                self.view_mode = self.dict_mgr_return_view or "home"
+                self:rebuildUI()
+            end
+        elseif is_settings then
+            util_title = self:t("Settings")
+            util_back_cb = function()
+                self.view_mode = self.settings_return_view or "home"
+                self:rebuildUI()
+            end
+        else
+            util_title = self:t("Dictionary Guide")
+            util_back_cb = function()
+                if self.guide_return_to_picker then
+                    self:openDictionaryPicker(true)
+                else
+                    self.view_mode = self.guide_return_view or "home"
+                    self:rebuildUI()
+                end
+            end
+        end
         title_bar = TitleBar:new{
             width = screen_w,
             align = "center",
-            title = self:t("Dictionaries"),
+            title = util_title,
             title_face = title_face,
             subtitle = nil,
             with_bottom_line = true,
             left_icon = "chevron.left",
             left_icon_size_ratio = 0.9,
-            left_icon_tap_callback = function()
-                self.view_mode = self.dict_mgr_return_view or "home"
-                self:rebuildUI()
-            end,
+            left_icon_tap_callback = util_back_cb,
             right_icon = "appbar.menu",
             right_icon_size_ratio = 0.9,
             right_icon_tap_callback = function()
@@ -5134,7 +5746,7 @@ function ZhDictWindow:rebuildUI()
     local top_h = 0
     local bot_sep = makeSeparator(screen_w)
     local sep_h = Screen:scaleBySize(1)
-    if not is_home and not is_dict_mgr then
+    if not is_home and not is_utility_page then
         top_bar = self:buildTopSearchBar(screen_w, sizes, ui_face_name)
         top_h = widgetHeight(top_bar, Screen:scaleBySize(60))
     end
@@ -5212,6 +5824,10 @@ function ZhDictWindow:rebuildUI()
         body_widget = self:buildHomeBody(screen_w, body_h)
     elseif is_dict_mgr then
         body_widget = self:buildDictManagerBody(screen_w, body_h)
+    elseif is_settings then
+        body_widget = self:buildSettingsBody(screen_w, body_h)
+    elseif is_guide then
+        body_widget = self:buildGuideBody(screen_w, body_h)
     elseif self.view_mode == "result" then
         body_widget = self:buildResultBody(screen_w, body_h)
     elseif self.view_mode == "dicts" then
@@ -5389,6 +6005,20 @@ function ZhDictWindow:onClose()
     if self.view_mode == "dict_mgr" then
         self.view_mode = self.dict_mgr_return_view or "home"
         self:rebuildUI()
+        return true
+    end
+    if self.view_mode == "settings" then
+        self.view_mode = self.settings_return_view or "home"
+        self:rebuildUI()
+        return true
+    end
+    if self.view_mode == "guide" then
+        if self.guide_return_to_picker then
+            self:openDictionaryPicker(true)
+        else
+            self.view_mode = self.guide_return_view or "home"
+            self:rebuildUI()
+        end
         return true
     end
     if self.view_mode == "dicts" or self.view_mode == "history" or self.view_mode == "favorites" then
