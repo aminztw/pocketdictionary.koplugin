@@ -3194,9 +3194,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
     local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
     local items = {
         align = "left",
-        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        VerticalSpan:new{ width = Screen:scaleBySize(8) },
         seg_bar,
-        VerticalSpan:new{ width = Screen:scaleBySize(14) },
+        VerticalSpan:new{ width = Screen:scaleBySize(10) },
     }
 
     local function applyOption(fn)
@@ -3223,6 +3223,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     color = Blitbuffer.COLOR_BLACK,
                     background = Blitbuffer.COLOR_LIGHT_GRAY,
                     bold = true,
+                    padding_v = 5,
                     enabled = sp.enabled,
                 } or {
                     width = w,
@@ -3230,6 +3231,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     color = Blitbuffer.COLOR_GRAY,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
+                    padding_v = 5,
                     enabled = sp.enabled,
                 },
                 sizes,
@@ -3255,7 +3257,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             },
         }
         if sub_text and sub_text ~= "" then
-            text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+            text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(1) }
             text_nodes[#text_nodes + 1] = TextWidget:new{
                 text = sub_text,
                 face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
@@ -3278,6 +3280,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         local merged_pill = {}
         for k, v in pairs(pill_opts or {}) do merged_pill[k] = v end
         merged_pill.width = pill_w
+        if merged_pill.padding_v == nil then
+            merged_pill.padding_v = 5
+        end
         local pill = self:buildChoicePill(pill_label, merged_pill, sizes, ui_face_name, cb)
         return HorizontalGroup:new{
             align = "center",
@@ -3338,6 +3343,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 bordersize = 1,
                 color = (sizes.def_px > BODY_FONT_PX_MIN) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
                 bold = true,
+                padding_v = 5,
                 enabled = (sizes.def_px > BODY_FONT_PX_MIN),
             }, sizes, ui_face_name, minus_cb),
             HorizontalSpan:new{ width = step_gap },
@@ -3346,6 +3352,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 bordersize = 1,
                 color = Blitbuffer.COLOR_GRAY,
                 background = Blitbuffer.COLOR_LIGHT_GRAY,
+                padding_v = 5,
             }, sizes, ui_face_name, reset_size_cb),
             HorizontalSpan:new{ width = step_gap },
             self:buildChoicePill("+ 2", {
@@ -3353,6 +3360,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 bordersize = 1,
                 color = (sizes.def_px < BODY_FONT_PX_MAX) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
                 bold = true,
+                padding_v = 5,
                 enabled = (sizes.def_px < BODY_FONT_PX_MAX),
             }, sizes, ui_face_name, plus_cb),
         }
@@ -3366,28 +3374,28 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 fgcolor = Blitbuffer.COLOR_BLACK,
                 max_width = card_inner_w,
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            VerticalSpan:new{ width = Screen:scaleBySize(7) },
             buildPillRow(preset_specs, 8),
-            VerticalSpan:new{ width = Screen:scaleBySize(12) },
+            VerticalSpan:new{ width = Screen:scaleBySize(7) },
+            stepper_row,
+            VerticalSpan:new{ width = Screen:scaleBySize(4) },
             TextWidget:new{
                 text = self:t("Tap the size to reset to preset"),
-                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                face = self:getUiFace(math.max(12, sizes.banner_px - 3)),
                 fgcolor = Blitbuffer.COLOR_DARK_GRAY,
                 max_width = card_inner_w,
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(6) },
-            stepper_row,
         }
         items[#items + 1] = makeCard(size_card_body, inner_w, {
             radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 9,
+            padding_bottom = 9,
+            padding_left = 14,
+            padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
         local ui_font_cb = function()
             self:openFontPicker("ui_font", 1)
@@ -3398,16 +3406,65 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         state.font_pickers.ui_font = { label = self:fontShortLabel("ui_font"), callback = ui_font_cb }
         state.font_pickers.body_font = { label = self:fontShortLabel("body_font"), callback = body_font_cb }
 
-        local font_nodes = {
-            align = "left",
-            TextWidget:new{
+        local has_custom_font = (type(opts.ui_font) == "string" and opts.ui_font ~= "")
+            or (type(opts.body_font) == "string" and opts.body_font ~= "")
+        local fonts_header
+        if has_custom_font then
+            local reset_cb = function()
+                applyOption(function()
+                    self.set_option("ui_font", nil)
+                    self.set_option("body_font", nil)
+                end)
+            end
+            state.reset_fonts_callback = reset_cb
+            local reset_w = math.min(Screen:scaleBySize(148), math.floor(card_inner_w * 0.44))
+            local hdr_gap = Screen:scaleBySize(8)
+            local hdr_left_w = math.max(60, card_inner_w - reset_w - hdr_gap)
+            fonts_header = HorizontalGroup:new{
+                align = "center",
+                FrameContainer:new{
+                    width = hdr_left_w,
+                    bordersize = 0,
+                    padding = 0,
+                    margin = 0,
+                    background = Blitbuffer.COLOR_WHITE,
+                    TextWidget:new{
+                        text = self:t("Fonts"),
+                        face = self:getUiFace(sizes.ui_px),
+                        bold = true,
+                        fgcolor = Blitbuffer.COLOR_BLACK,
+                        max_width = hdr_left_w,
+                    },
+                },
+                HorizontalSpan:new{ width = hdr_gap },
+                self:buildChoicePill(
+                    self:t("Reset default fonts"),
+                    {
+                        width = reset_w,
+                        bordersize = 1,
+                        color = Blitbuffer.COLOR_DARK_GRAY,
+                        font_size = math.max(13, sizes.banner_px - 2),
+                        padding_v = 4,
+                    },
+                    sizes,
+                    ui_face_name,
+                    reset_cb
+                ),
+            }
+        else
+            fonts_header = TextWidget:new{
                 text = self:t("Fonts"),
                 face = self:getUiFace(sizes.ui_px),
                 bold = true,
                 fgcolor = Blitbuffer.COLOR_BLACK,
                 max_width = card_inner_w,
-            },
-            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            }
+        end
+
+        local font_nodes = {
+            align = "left",
+            fonts_header,
+            VerticalSpan:new{ width = Screen:scaleBySize(7) },
             buildActionRow(
                 self:t("UI font"),
                 self:fontShortLabel("ui_font"),
@@ -3415,9 +3472,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
                 ui_font_cb
             ),
-            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1),
-            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             buildActionRow(
                 self:t("Body font"),
                 self:fontShortLabel("body_font"),
@@ -3426,38 +3483,16 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 body_font_cb
             ),
         }
-        if (type(opts.ui_font) == "string" and opts.ui_font ~= "")
-            or (type(opts.body_font) == "string" and opts.body_font ~= "") then
-            local reset_cb = function()
-                applyOption(function()
-                    self.set_option("ui_font", nil)
-                    self.set_option("body_font", nil)
-                end)
-            end
-            state.reset_fonts_callback = reset_cb
-            font_nodes[#font_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
-            font_nodes[#font_nodes + 1] = self:buildChoicePill(
-                self:t("Reset default fonts"),
-                {
-                    width = card_inner_w,
-                    bordersize = 1,
-                    color = Blitbuffer.COLOR_DARK_GRAY,
-                },
-                sizes,
-                ui_face_name,
-                reset_cb
-            )
-        end
         items[#items + 1] = makeCard(VerticalGroup:new(font_nodes), inner_w, {
             radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 9,
+            padding_bottom = 9,
+            padding_left = 14,
+            padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
         local lang_cb = function()
             self:openLanguagePicker()
@@ -3474,10 +3509,10 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 9,
+            padding_bottom = 9,
+            padding_left = 14,
+            padding_right = 14,
         })
     else
         items[#items + 1] = TextWidget:new{
