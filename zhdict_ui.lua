@@ -3059,17 +3059,21 @@ end
 
 function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
     local seg_border = Screen:scaleBySize(1)
-    local div_w = Screen:scaleBySize(1)
+    local inset = Screen:scaleBySize(3)
+    local tab_gap = Screen:scaleBySize(4)
     local tab_count = #tab_specs
-    local tab_w = math.max(64, math.floor((inner_w - seg_border * 2 - div_w * (tab_count - 1)) / tab_count))
+    local tab_w = math.max(60, math.floor((inner_w - seg_border * 2 - inset * 2 - tab_gap * (tab_count - 1)) / tab_count))
     local tab_fs = math.min(sizes.ui_px, (tab_count >= 3) and 19 or 21)
+    local inner_radius = Screen:scaleBySize(9)
 
-    local built_tabs = {}
-    local tab_h = Screen:scaleBySize(42)
+    local seg_children = { align = "center" }
     for i = 1, #tab_specs do
         local spec = tab_specs[i]
         local display = spec.active and ("✓ " .. spec.label) or spec.label
         local bg = spec.active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE
+        if i > 1 then
+            seg_children[#seg_children + 1] = HorizontalSpan:new{ width = tab_gap }
+        end
         local btn = Button:new{
             text = display,
             text_font_face = ui_face_name,
@@ -3078,34 +3082,23 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
             width = tab_w,
             max_width = math.max(36, tab_w - Screen:scaleBySize(10)),
             bordersize = 0,
-            padding_v = Screen:scaleBySize(10),
+            radius = inner_radius,
+            padding_v = Screen:scaleBySize(8),
             padding_h = Screen:scaleBySize(4),
             margin = 0,
             background = bg,
             show_parent = self,
             callback = spec.callback,
         }
-        local wrap = FrameContainer:new{
+        seg_children[#seg_children + 1] = FrameContainer:new{
             width = tab_w,
+            radius = inner_radius,
             bordersize = 0,
             padding = 0,
             margin = 0,
             background = bg,
             btn,
         }
-        built_tabs[i] = wrap
-        tab_h = math.max(tab_h, widgetHeight(wrap, Screen:scaleBySize(42)))
-    end
-
-    local seg_children = { align = "center" }
-    for i = 1, #built_tabs do
-        if i > 1 then
-            seg_children[#seg_children + 1] = LineWidget:new{
-                dimen = Geom:new{ w = div_w, h = tab_h },
-                background = Blitbuffer.COLOR_GRAY,
-            }
-        end
-        seg_children[#seg_children + 1] = built_tabs[i]
     end
     return FrameContainer:new{
         width = inner_w,
@@ -3113,7 +3106,7 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
         bordersize = seg_border,
         color = Blitbuffer.COLOR_DARK_GRAY,
         background = Blitbuffer.COLOR_WHITE,
-        padding = 0,
+        padding = inset,
         margin = 0,
         HorizontalGroup:new(seg_children),
     }
@@ -3123,15 +3116,18 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     opts_pill = opts_pill or {}
     local pill_w = opts_pill.width or Screen:scaleBySize(108)
     local bg = opts_pill.background or Blitbuffer.COLOR_WHITE
+    local outer_r = opts_pill.radius or 14
+    local inner_r = math.max(6, outer_r - 2)
     local btn = Button:new{
         text = text,
         enabled = opts_pill.enabled ~= false,
         text_font_face = ui_face_name,
         text_font_size = math.min(opts_pill.font_size or sizes.banner_px, 19),
         text_font_bold = opts_pill.bold == true,
-        width = math.max(24, pill_w - Screen:scaleBySize(8)),
-        max_width = math.max(24, pill_w - Screen:scaleBySize(12)),
+        width = math.max(24, pill_w - Screen:scaleBySize(10)),
+        max_width = math.max(24, pill_w - Screen:scaleBySize(14)),
         bordersize = 0,
+        radius = Screen:scaleBySize(inner_r),
         padding_v = Screen:scaleBySize(opts_pill.padding_v or 7),
         padding_h = Screen:scaleBySize(4),
         margin = 0,
@@ -3141,12 +3137,12 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     }
     return FrameContainer:new{
         width = pill_w,
-        radius = Screen:scaleBySize(opts_pill.radius or 14),
+        radius = Screen:scaleBySize(outer_r),
         bordersize = Screen:scaleBySize(opts_pill.bordersize or 1),
         color = opts_pill.color or Blitbuffer.COLOR_DARK_GRAY,
         background = bg,
-        padding_top = Screen:scaleBySize(1),
-        padding_bottom = Screen:scaleBySize(1),
+        padding_top = Screen:scaleBySize(2),
+        padding_bottom = Screen:scaleBySize(2),
         padding_left = Screen:scaleBySize(4),
         padding_right = Screen:scaleBySize(4),
         margin = 0,
@@ -3976,70 +3972,12 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         }
     end
 
-    local seg_border = Screen:scaleBySize(1)
-    local div_w = Screen:scaleBySize(1)
-    local tab_count = #tab_specs
-    local tab_w = math.max(64, math.floor((inner_w - seg_border * 2 - div_w * (tab_count - 1)) / tab_count))
-    local tab_fs = math.min(sizes.ui_px, (tab_count >= 3) and 19 or 21)
-
-    local function makeSegTab(spec)
-        local display = spec.active and ("✓ " .. spec.label) or spec.label
-        local bg = spec.active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE
-        local btn = Button:new{
-            text = display,
-            text_font_face = ui_face_name,
-            text_font_size = tab_fs,
-            text_font_bold = spec.active,
-            width = tab_w,
-            max_width = math.max(36, tab_w - Screen:scaleBySize(10)),
-            bordersize = 0,
-            padding_v = Screen:scaleBySize(10),
-            padding_h = Screen:scaleBySize(4),
-            margin = 0,
-            background = bg,
-            show_parent = self,
-            callback = spec.callback,
-        }
-        return FrameContainer:new{
-            width = tab_w,
-            bordersize = 0,
-            padding = 0,
-            margin = 0,
-            background = bg,
-            btn,
-        }
-    end
-
-    local built_tabs = {}
-    local tab_h = Screen:scaleBySize(42)
     for i = 1, #tab_specs do
         local spec = tab_specs[i]
-        local t = makeSegTab(spec)
-        built_tabs[i] = t
-        tab_h = math.max(tab_h, widgetHeight(t, Screen:scaleBySize(42)))
         state_snapshot.tabs[spec.key] = { text = spec.label, active = spec.active, callback = spec.callback }
         state_snapshot.tab_order[i] = spec.key
     end
-    local seg_children = { align = "center" }
-    for i = 1, #built_tabs do
-        if i > 1 then
-            seg_children[#seg_children + 1] = LineWidget:new{
-                dimen = Geom:new{ w = div_w, h = tab_h },
-                background = Blitbuffer.COLOR_GRAY,
-            }
-        end
-        seg_children[#seg_children + 1] = built_tabs[i]
-    end
-    local seg_bar = FrameContainer:new{
-        width = inner_w,
-        radius = Screen:scaleBySize(12),
-        bordersize = seg_border,
-        color = Blitbuffer.COLOR_DARK_GRAY,
-        background = Blitbuffer.COLOR_WHITE,
-        padding = 0,
-        margin = 0,
-        HorizontalGroup:new(seg_children),
-    }
+    local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
 
     local items = {
         align = "left",
