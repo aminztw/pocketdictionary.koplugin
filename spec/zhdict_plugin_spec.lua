@@ -1736,7 +1736,7 @@ describe("zhdict standalone plugin", function()
         local held_detail = shown_widgets[#shown_widgets]
         assert.is_nil(deleted_entry, "holding an external dictionary must not delete it")
         assert.are.equal("刪除外部字典", held_detail.buttons[3][1].text)
-        assert.are.equal("下載字典", mgr_state.tabs.official.text)
+        assert.are.equal("下載字典", mgr_state.tabs.curated.text)
 
         win:rememberCatalogAlias({ name = "CC-CEDICT", url = "https://example/dict/cedict.zip" })
         assert.are.equal("CC-CEDICT", mgr_opts.catalog_aliases.cedict)
@@ -1781,23 +1781,27 @@ describe("zhdict standalone plugin", function()
         assert.is_true(copied)
         assert.are.equal("dict_mgr", win.view_mode)
 
-        -- Curated dictionary downloader filters unrelated languages and invokes KOReader downloader
-        win.last_dict_mgr_state.tabs.official.callback()
-        local curated_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal(4, #curated_dlg.buttons[1], "curated dialog should have 4 filter tabs")
+        -- Full-screen curated dictionary tab filters unrelated languages and invokes KOReader downloader
+        win.last_dict_mgr_state.tabs.curated.callback()
+        local curated_state = win.last_dict_mgr_state
+        assert.are.equal("dict_mgr", win.view_mode)
+        assert.are.equal("curated", curated_state.tab)
+        assert.are.equal(4, #curated_state.curated_filters, "curated tab should have 4 filter pills")
         -- Should keep 4 entries (CC-CEDICT, Eng-Zho Wikt, WordNet, JMdict), dropping Afrikaans & German-French
-        assert.are.equal(6, #curated_dlg.buttons, "filter row + 4 curated dicts + close row")
-        assert(curated_dlg.buttons[2][1].text:find("★ [中→英]", 1, true), "recommended dict should show star marker")
-        assert(curated_dlg.buttons[2][1].text:find("CC-CEDICT", 1, true))
+        assert.are.equal(4, #curated_state.curated_cards, "should render 4 curated dict cards")
+        assert(curated_state.curated_cards[1].title:find("★ CC-CEDICT", 1, true), "recommended dict should show star marker")
+        assert(curated_state.curated_cards[1].meta:find("[中→英]", 1, true))
+        assert.is_true(curated_state.curated_cards[1].installed, "already-installed CC-CEDICT should show Installed badge")
 
-        -- Switch to JA/KO filter tab
-        curated_dlg.buttons[1][4].callback()
-        local ja_dlg = shown_widgets[#shown_widgets]
-        assert.are.equal(3, #ja_dlg.buttons, "filter row + 1 JA/KO dict + close row")
-        assert(ja_dlg.buttons[2][1].text:find("JMdict", 1, true))
+        -- Switch to JA/KO filter pill
+        curated_state.curated_filters[4].callback()
+        local ja_state = win.last_dict_mgr_state
+        assert.are.equal("ja_ko", ja_state.curated_category)
+        assert.are.equal(1, #ja_state.curated_cards)
+        assert(ja_state.curated_cards[1].title:find("JMdict", 1, true))
 
-        -- Tap JMdict -> ConfirmBox -> shows Downloading notice before triggering downloadDictionaryPrep
-        ja_dlg.buttons[2][1].callback()
+        -- Tap JMdict card -> ConfirmBox -> triggers downloadDictionaryPrep
+        ja_state.curated_cards[1].callback()
         local dl_confirm = shown_widgets[#shown_widgets]
         assert.are.equal("confirmbox", dl_confirm._kind)
         assert(dl_confirm.text:find("JMdict", 1, true))
@@ -2622,6 +2626,36 @@ describe("zhdict dictionary manager", function()
             next_ticks = {}
             assert.are.equal(1, #installed_dicts)
             assert.are.equal(l10n_fn("Start searching"), shown_widgets[#shown_widgets].ok_text)
+
+            -- Step 5: Verify 3-tab ordering adapts for Chinese vs non-Chinese users (en / ja)
+            local cur_ui_lang = "zh_TW"
+            win.get_options = function() return { ui_lang = cur_ui_lang, disabled_dicts = {} } end
+            win.curated_catalog_override = {
+                { name = "WordNet", lang_in = "eng", lang_out = "eng", entries = 147000, url = "https://x/w.zip" },
+                { name = "JMdict", lang_in = "jpn", lang_out = "eng", entries = 200000, url = "https://x/j.zip" },
+            }
+            win:openDictionaryPicker()
+            assert.are.equal("installed", win.last_dict_mgr_state.tab_order[1])
+            assert.are.equal("official", win.last_dict_mgr_state.tab_order[2])
+            assert.are.equal("curated", win.last_dict_mgr_state.tab_order[3])
+
+            cur_ui_lang = "en"
+            win:openDictionaryPicker()
+            assert.are.equal("installed", win.last_dict_mgr_state.tab_order[1])
+            assert.are.equal("curated", win.last_dict_mgr_state.tab_order[2], "English users must see Multilingual before Chinese (MOE)")
+            assert.are.equal("official", win.last_dict_mgr_state.tab_order[3])
+            win.dict_mgr_curated_cat = nil
+            win.last_dict_mgr_state.tabs.curated.callback()
+            assert.are.equal("en", win.last_dict_mgr_state.curated_category, "English users default to EN filter")
+            assert.are.equal(1, #win.last_dict_mgr_state.curated_cards)
+            assert(win.last_dict_mgr_state.curated_cards[1].title:find("WordNet", 1, true))
+
+            cur_ui_lang = "ja"
+            win.dict_mgr_curated_cat = nil
+            win:openCuratedDownloads()
+            assert.are.equal("ja_ko", win.last_dict_mgr_state.curated_category, "Japanese users default to JA/KO filter")
+            assert.are.equal(1, #win.last_dict_mgr_state.curated_cards)
+            assert(win.last_dict_mgr_state.curated_cards[1].title:find("JMdict", 1, true))
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager

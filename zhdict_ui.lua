@@ -236,6 +236,8 @@ function ZhDictWindow:init()
     self.dict_page = 1
     self.dict_mgr_tab = "installed"
     self.dict_mgr_page = 1
+    self.dict_mgr_curated_cat = nil
+    self.dict_mgr_curated_page = 1
     self.dict_mgr_fetch_err = nil
     self.dict_mgr_return_view = "home"
     self.history_page = 1
@@ -1529,6 +1531,21 @@ function ZhDictWindow:getActiveLocaleKey()
     return "zh_TW"
 end
 
+function ZhDictWindow:isChineseLocale()
+    local locale = self:getActiveLocaleKey()
+    return locale == "zh_TW" or locale == "zh_CN"
+end
+
+function ZhDictWindow:defaultCuratedCategory()
+    local locale = self:getActiveLocaleKey()
+    if locale == "en" then
+        return "en"
+    elseif locale == "ja" or locale == "ko" then
+        return "ja_ko"
+    end
+    return "all"
+end
+
 function ZhDictWindow:formatDownloadError(err)
     local code = tostring(err or "unknown")
     if code == "cancelled" then
@@ -1791,6 +1808,48 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
     self:runWithNetwork(runDownload)
 end
 
+function ZhDictWindow:openCuratedDictConfirm(item)
+    if type(item) ~= "table" then
+        return
+    end
+    local dir_label = item.dir_tag and self:t(item.dir_tag) or ""
+    local info_lines = {
+        string.format(self:t('Download "%s"?'), item.name or ""),
+        "",
+    }
+    if dir_label ~= "" then
+        info_lines[#info_lines + 1] = dir_label
+    end
+    if item.entries and item.entries > 0 then
+        info_lines[#info_lines + 1] = string.format(self:t("%s: %s"), self:t("Entries"), tostring(item.entries))
+    end
+    if item.license and item.license ~= "" then
+        info_lines[#info_lines + 1] = string.format(self:t("%s: %s"), self:t("License"), item.license)
+    end
+    info_lines[#info_lines + 1] = ""
+    info_lines[#info_lines + 1] = self:t("Downloads via KOReader into koreader/data/dict/ (Wi-Fi required). After downloading, tap Refresh in Manage Dictionaries.")
+
+    self:showConfirm{
+        text = table.concat(info_lines, "\n"),
+        ok_text = self:t("Download"),
+        cancel_text = self:t("Cancel"),
+        ok_callback = function()
+            local function startDownload()
+                self:rememberCatalogAlias(item.raw)
+                local ok, err = self.dict_mgr.downloadCatalogDict(self.reader_dictionary, item.raw)
+                if not ok then
+                    if err == "downloader_unavailable" then
+                        self:showInfo(self:t("KOReader downloader is unavailable in this view."), 4)
+                    else
+                        self:showInfo(string.format(self:t("Operation failed: %s"), tostring(err)), 4)
+                    end
+                end
+            end
+            self:runWithNetwork(startDownload)
+        end,
+    }
+end
+
 function ZhDictWindow:openCuratedDownloads(category, page)
     self:closeInlineKeyboard()
     if not self.dict_mgr or not self.dict_mgr.loadCuratedCatalog then
@@ -1798,176 +1857,23 @@ function ZhDictWindow:openCuratedDownloads(category, page)
         self:openDictionaryPicker()
         return
     end
-    local cur_cat = (type(category) == "string" and category ~= "") and category or "all"
-    local items, available = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override)
+    local cur_cat = (type(category) == "string" and category ~= "")
+        and category or self:defaultCuratedCategory()
+    local _, available = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override)
     if not available then
         self:showInfo(self:t("Catalog unavailable on this KOReader build."), 4)
         self:openDictionaryPicker()
         return
     end
 
-    local sizes = self:getFontSizes()
-    local btn_fs = math.min(sizes.ui_px, 21)
-    local dlg
-
-    local filter_defs = {
-        { key = "all", label = self:t("Filter: All") },
-        { key = "zh", label = self:t("Filter: ZH") },
-        { key = "en", label = self:t("Filter: EN") },
-        { key = "ja_ko", label = self:t("Filter: JA/KO") },
-    }
-    local filter_row = {}
-    for i = 1, #filter_defs do
-        local fd = filter_defs[i]
-        local text = (cur_cat == fd.key) and ("✓ " .. fd.label) or fd.label
-        filter_row[#filter_row + 1] = {
-            text = text,
-            font_size = math.min(btn_fs, 20),
-            callback = function()
-                UIManager:close(dlg)
-                self:openCuratedDownloads(fd.key, 1)
-            end,
-        }
+    if self.view_mode ~= "dict_mgr" then
+        self.dict_mgr_return_view = (self.view_mode == "result" and self.current_query) and "result" or "home"
     end
-
-    local per_page = 7
-    local total_pages = math.max(1, math.ceil(#items / per_page))
-    local cur_page = page or 1
-    if cur_page < 1 then cur_page = 1 end
-    if cur_page > total_pages then cur_page = total_pages end
-
-    local rows = { filter_row }
-    if #items == 0 then
-        rows[#rows + 1] = {
-            {
-                text = self:t("No matching dictionaries in this category."),
-                enabled = false,
-                font_size = math.min(sizes.banner_px, 18),
-            },
-        }
-    else
-        local start_idx = (cur_page - 1) * per_page + 1
-        local end_idx = math.min(#items, start_idx + per_page - 1)
-        for i = start_idx, end_idx do
-            local item = items[i]
-            local dir_label = item.dir_tag and self:t(item.dir_tag) or ""
-            local count_label = (self.dict_mgr.formatEntryCount and self.dict_mgr.formatEntryCount(item.entries)) or ""
-            local label = item.name
-            if dir_label ~= "" then
-                label = "[" .. dir_label .. "] " .. label
-            end
-            if count_label ~= "" then
-                label = label .. " (" .. count_label .. ")"
-            end
-            if item.recommended then
-                label = "★ " .. label
-            end
-            rows[#rows + 1] = {
-                {
-                    text = label,
-                    align = "left",
-                    font_size = btn_fs,
-                    callback = function()
-                        UIManager:close(dlg)
-                        local info_lines = {
-                            string.format(self:t('Download "%s"?'), item.name),
-                            "",
-                        }
-                        if dir_label ~= "" then
-                            info_lines[#info_lines + 1] = dir_label
-                        end
-                        if item.entries and item.entries > 0 then
-                            info_lines[#info_lines + 1] = string.format(self:t("%s: %s"), self:t("Entries"), tostring(item.entries))
-                        end
-                        if item.license and item.license ~= "" then
-                            info_lines[#info_lines + 1] = string.format(self:t("%s: %s"), self:t("License"), item.license)
-                        end
-                        info_lines[#info_lines + 1] = ""
-                        info_lines[#info_lines + 1] = self:t("Downloads via KOReader into koreader/data/dict/ (Wi-Fi required). After downloading, tap Refresh in Manage Dictionaries.")
-
-                        self:showConfirm{
-                            text = table.concat(info_lines, "\n"),
-                            ok_text = self:t("Download"),
-                            cancel_text = self:t("Cancel"),
-                            ok_callback = function()
-                                local function startDownload()
-                                    self:rememberCatalogAlias(item.raw)
-                                    local ok, err = self.dict_mgr.downloadCatalogDict(self.reader_dictionary, item.raw)
-                                    if not ok then
-                                        if err == "downloader_unavailable" then
-                                            self:showInfo(self:t("KOReader downloader is unavailable in this view."), 4)
-                                        else
-                                            self:showInfo(string.format(self:t("Operation failed: %s"), tostring(err)), 4)
-                                        end
-                                    end
-                                end
-                                local ok_net, NetworkMgr = pcall(require, "ui/network/manager")
-                                if ok_net and NetworkMgr and NetworkMgr.runWhenOnline then
-                                    NetworkMgr:runWhenOnline(startDownload)
-                                else
-                                    UIManager:nextTick(startDownload)
-                                end
-                            end,
-                            cancel_callback = function()
-                                self:openCuratedDownloads(cur_cat, cur_page)
-                            end,
-                        }
-                    end,
-                },
-            }
-        end
-    end
-
-    local nav_row = {}
-    if total_pages > 1 then
-        nav_row[#nav_row + 1] = {
-            text = self:t("Prev page"),
-            enabled = cur_page > 1,
-            font_size = btn_fs,
-            callback = function()
-                UIManager:close(dlg)
-                self:openCuratedDownloads(cur_cat, cur_page - 1)
-            end,
-        }
-        nav_row[#nav_row + 1] = {
-            text = self:t("Next page"),
-            enabled = cur_page < total_pages,
-            font_size = btn_fs,
-            callback = function()
-                UIManager:close(dlg)
-                self:openCuratedDownloads(cur_cat, cur_page + 1)
-            end,
-        }
-    end
-    if self.dict_mgr and self.dict_mgr.fetchOfficialManifest then
-        nav_row[#nav_row + 1] = {
-            text = self:t("Chinese Dictionaries"),
-            font_size = btn_fs,
-            callback = function()
-                UIManager:close(dlg)
-                self:openOfficialDownloads()
-            end,
-        }
-    end
-    nav_row[#nav_row + 1] = {
-        text = self:t("Close"),
-        font_size = btn_fs,
-        callback = function()
-            UIManager:close(dlg)
-            self:openDictionaryPicker()
-        end,
-    }
-    rows[#rows + 1] = nav_row
-
-    local title = self:t("Curated Dictionaries")
-    if total_pages > 1 then
-        title = title .. string.format(" (%d / %d)", cur_page, total_pages)
-    end
-    dlg = ButtonDialog:new{
-        title = title,
-        buttons = rows,
-    }
-    UIManager:show(dlg)
+    self.view_mode = "dict_mgr"
+    self.dict_mgr_tab = "curated"
+    self.dict_mgr_curated_cat = cur_cat
+    self.dict_mgr_curated_page = math.max(1, tonumber(page) or 1)
+    self:rebuildUI()
 end
 
 function ZhDictWindow:openDeleteDictionaryMenu()
@@ -3028,12 +2934,16 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(22) }
 
         local can_official_dl = self.dict_mgr and self.dict_mgr.fetchOfficialManifest ~= nil
+        local is_zh = self:isChineseLocale()
+        local primary_is_official = is_zh and can_official_dl
         local cta_w = math.max(Screen:scaleBySize(220), math.floor(inner_w * 0.88))
         local cta_icon_w = Screen:scaleBySize(22)
         local cta_gap = Screen:scaleBySize(10)
         local cta_text_w = math.max(1, cta_w - Screen:scaleBySize(32) - cta_icon_w - cta_gap)
         local primary_btn = Button:new{
-            text = self:t("Download official Chinese dictionaries"),
+            text = primary_is_official
+                and self:t("Download official Chinese dictionaries")
+                or self:t("Browse dictionaries"),
             text_font_face = ui_face_name,
             text_font_size = sizes.ui_px,
             text_font_bold = true,
@@ -3045,10 +2955,10 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             margin = 0,
             show_parent = self,
             callback = function()
-                if can_official_dl then
+                if primary_is_official then
                     self:openOfficialDownloads({ from_empty_home = true })
                 else
-                    self:openCuratedDownloads("all", 1)
+                    self:openCuratedDownloads(self:defaultCuratedCategory(), 1)
                 end
             end,
         }
@@ -3085,7 +2995,9 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         items[#items + 1] = primary_card
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         items[#items + 1] = TextBoxWidget:new{
-            text = self:t("Free MOE dictionaries · works offline after download"),
+            text = primary_is_official
+                and self:t("Free MOE dictionaries · works offline after download")
+                or self:t("Free StarDict dictionaries · works offline after download"),
             face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
             fgcolor = Blitbuffer.COLOR_DARK_GRAY,
             width = inner_w,
@@ -3094,6 +3006,16 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(20) }
 
         local pill_max_w = math.max(1, math.floor(inner_w * 0.42))
+        local secondary_dl_label = primary_is_official and self:t("More Languages") or self:t("Chinese (MOE)")
+        local secondary_dl_cb = function()
+            if primary_is_official then
+                self:openCuratedDownloads("all", 1)
+            elseif can_official_dl then
+                self:openOfficialDownloads({ from_empty_home = true })
+            else
+                self:openCuratedDownloads("all", 1)
+            end
+        end
         local more_langs_btn = FrameContainer:new{
             radius = Screen:scaleBySize(18),
             bordersize = Screen:scaleBySize(1),
@@ -3105,7 +3027,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             padding_right = Screen:scaleBySize(12),
             margin = 0,
             Button:new{
-                text = self:t("More Languages"),
+                text = secondary_dl_label,
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
                 max_width = pill_max_w,
@@ -3114,9 +3036,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 padding_h = Screen:scaleBySize(4),
                 margin = 0,
                 show_parent = self,
-                callback = function()
-                    self:openCuratedDownloads("all", 1)
-                end,
+                callback = secondary_dl_cb,
             },
         }
         local guide_pill_btn = FrameContainer:new{
@@ -3372,6 +3292,12 @@ function ZhDictWindow:dictManagerInstalledPerPage(body_h)
     return math.max(3, math.floor(math.max(slot_h * 3, (body_h or 600) - overhead) / slot_h))
 end
 
+function ZhDictWindow:dictManagerCuratedPerPage(body_h)
+    local overhead = Screen:scaleBySize(172)
+    local slot_h = Screen:scaleBySize(86)
+    return math.max(3, math.floor(math.max(slot_h * 3, (body_h or 600) - overhead) / slot_h))
+end
+
 function ZhDictWindow:buildDictManagerBody(content_w, body_h)
     local sizes = self:getFontSizes()
     local ui_face_name = self:getUiFaceName()
@@ -3381,53 +3307,32 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
     local dicts = data.dicts
     local disabled = data.disabled
     local can_official = self.dict_mgr and self.dict_mgr.fetchOfficialManifest ~= nil
-    local active_tab = (self.dict_mgr_tab == "official" and can_official) and "official" or "installed"
+    local can_curated = self.dict_mgr and self.dict_mgr.loadCuratedCatalog ~= nil
+    local is_zh = self:isChineseLocale()
+
+    local active_tab = self.dict_mgr_tab or "installed"
+    if active_tab == "official" and not can_official then
+        active_tab = can_curated and "curated" or "installed"
+    elseif active_tab == "curated" and not can_curated then
+        active_tab = can_official and "official" or "installed"
+    end
     self.dict_mgr_tab = active_tab
 
     local state_snapshot = {
         tab = active_tab,
         tabs = {},
+        tab_order = {},
         installed_cards = {},
         official_cards = {},
+        curated_cards = {},
+        curated_filters = {},
+        curated_category = self.dict_mgr_curated_cat,
+        curated_page = self.dict_mgr_curated_page,
+        curated_total_pages = 1,
         retry_callback = nil,
         add_more_callback = nil,
         more_langs_callback = nil,
     }
-
-    local seg_border = Screen:scaleBySize(1)
-    local div_w = Screen:scaleBySize(1)
-    local tab_w = math.max(80, math.floor((inner_w - seg_border * 2 - div_w) / 2))
-    local tab_fs = math.min(sizes.ui_px, 21)
-
-    local installed_tab_label = string.format(self:t("Installed (%d)"), #dicts)
-    local official_tab_label = can_official and self:t("Official Chinese") or self:t("Download curated dictionaries")
-
-    local function makeSegTab(label, is_active, cb)
-        local display = is_active and ("✓ " .. label) or label
-        local btn = Button:new{
-            text = display,
-            text_font_face = ui_face_name,
-            text_font_size = tab_fs,
-            text_font_bold = is_active,
-            width = tab_w,
-            max_width = math.max(40, tab_w - Screen:scaleBySize(12)),
-            bordersize = 0,
-            padding_v = Screen:scaleBySize(10),
-            padding_h = Screen:scaleBySize(6),
-            margin = 0,
-            background = is_active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
-            show_parent = self,
-            callback = cb,
-        }
-        return FrameContainer:new{
-            width = tab_w,
-            bordersize = 0,
-            padding = 0,
-            margin = 0,
-            background = is_active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
-            btn,
-        }
-    end
 
     local switch_to_installed = function()
         self.dict_mgr_tab = "installed"
@@ -3440,16 +3345,110 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             self:openCuratedDownloads("all", 1)
         end
     end
-    state_snapshot.tabs.installed = { text = installed_tab_label, active = (active_tab == "installed"), callback = switch_to_installed }
-    state_snapshot.tabs.official = { text = official_tab_label, active = (active_tab == "official"), callback = switch_to_official }
+    local switch_to_curated = function()
+        self:openCuratedDownloads(self.dict_mgr_curated_cat or self:defaultCuratedCategory(), 1)
+    end
+    local primary_dl_cb = (is_zh and can_official) and switch_to_official or switch_to_curated
+    local secondary_dl_cb = (is_zh and can_official) and switch_to_curated or switch_to_official
 
-    local tab1 = makeSegTab(installed_tab_label, active_tab == "installed", switch_to_installed)
-    local tab2 = makeSegTab(official_tab_label, active_tab == "official", switch_to_official)
-    local tab_h = math.max(widgetHeight(tab1, Screen:scaleBySize(42)), widgetHeight(tab2, Screen:scaleBySize(42)))
-    local tab_divider = LineWidget:new{
-        dimen = Geom:new{ w = div_w, h = tab_h },
-        background = Blitbuffer.COLOR_GRAY,
+    local tab_specs = {
+        {
+            key = "installed",
+            label = string.format(self:t("Installed (%d)"), #dicts),
+            active = (active_tab == "installed"),
+            callback = switch_to_installed,
+        },
     }
+    if can_official and can_curated then
+        local official_spec = {
+            key = "official",
+            label = self:t("Chinese (MOE)"),
+            active = (active_tab == "official"),
+            callback = switch_to_official,
+        }
+        local curated_spec = {
+            key = "curated",
+            label = self:t("Multilingual"),
+            active = (active_tab == "curated"),
+            callback = switch_to_curated,
+        }
+        if is_zh then
+            tab_specs[#tab_specs + 1] = official_spec
+            tab_specs[#tab_specs + 1] = curated_spec
+        else
+            tab_specs[#tab_specs + 1] = curated_spec
+            tab_specs[#tab_specs + 1] = official_spec
+        end
+    elseif can_official then
+        tab_specs[#tab_specs + 1] = {
+            key = "official",
+            label = self:t("Official Chinese"),
+            active = (active_tab == "official"),
+            callback = switch_to_official,
+        }
+    elseif can_curated then
+        tab_specs[#tab_specs + 1] = {
+            key = "curated",
+            label = self:t("Download curated dictionaries"),
+            active = (active_tab == "curated"),
+            callback = switch_to_curated,
+        }
+    end
+
+    local seg_border = Screen:scaleBySize(1)
+    local div_w = Screen:scaleBySize(1)
+    local tab_count = #tab_specs
+    local tab_w = math.max(64, math.floor((inner_w - seg_border * 2 - div_w * (tab_count - 1)) / tab_count))
+    local tab_fs = math.min(sizes.ui_px, (tab_count >= 3) and 19 or 21)
+
+    local function makeSegTab(spec)
+        local display = spec.active and ("✓ " .. spec.label) or spec.label
+        local bg = spec.active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE
+        local btn = Button:new{
+            text = display,
+            text_font_face = ui_face_name,
+            text_font_size = tab_fs,
+            text_font_bold = spec.active,
+            width = tab_w,
+            max_width = math.max(36, tab_w - Screen:scaleBySize(10)),
+            bordersize = 0,
+            padding_v = Screen:scaleBySize(10),
+            padding_h = Screen:scaleBySize(4),
+            margin = 0,
+            background = bg,
+            show_parent = self,
+            callback = spec.callback,
+        }
+        return FrameContainer:new{
+            width = tab_w,
+            bordersize = 0,
+            padding = 0,
+            margin = 0,
+            background = bg,
+            btn,
+        }
+    end
+
+    local built_tabs = {}
+    local tab_h = Screen:scaleBySize(42)
+    for i = 1, #tab_specs do
+        local spec = tab_specs[i]
+        local t = makeSegTab(spec)
+        built_tabs[i] = t
+        tab_h = math.max(tab_h, widgetHeight(t, Screen:scaleBySize(42)))
+        state_snapshot.tabs[spec.key] = { text = spec.label, active = spec.active, callback = spec.callback }
+        state_snapshot.tab_order[i] = spec.key
+    end
+    local seg_children = { align = "center" }
+    for i = 1, #built_tabs do
+        if i > 1 then
+            seg_children[#seg_children + 1] = LineWidget:new{
+                dimen = Geom:new{ w = div_w, h = tab_h },
+                background = Blitbuffer.COLOR_GRAY,
+            }
+        end
+        seg_children[#seg_children + 1] = built_tabs[i]
+    end
     local seg_bar = FrameContainer:new{
         width = inner_w,
         radius = Screen:scaleBySize(12),
@@ -3458,12 +3457,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         background = Blitbuffer.COLOR_WHITE,
         padding = 0,
         margin = 0,
-        HorizontalGroup:new{
-            align = "center",
-            tab1,
-            tab_divider,
-            tab2,
-        },
+        HorizontalGroup:new(seg_children),
     }
 
     local items = {
@@ -3511,8 +3505,11 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         if #dicts == 0 then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
             local cta_w = math.max(Screen:scaleBySize(200), math.floor(card_inner_w * 0.88))
+            local primary_is_official = is_zh and can_official
             local cta_btn = Button:new{
-                text = self:t("Download official Chinese dictionaries"),
+                text = primary_is_official
+                    and self:t("Download official Chinese dictionaries")
+                    or self:t("Browse dictionaries"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
                 text_font_bold = true,
@@ -3523,7 +3520,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 padding_h = Screen:scaleBySize(8),
                 margin = 0,
                 show_parent = self,
-                callback = switch_to_official,
+                callback = primary_dl_cb,
             }
             if cta_btn.label_container and cta_btn.label_widget then
                 local ok_ic, dl_icon = pcall(function()
@@ -3555,13 +3552,11 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 margin = 0,
                 cta_btn,
             }
-            local more_langs_cb = function()
-                self:openCuratedDownloads("all", 1)
-            end
-            state_snapshot.add_more_callback = switch_to_official
-            state_snapshot.more_langs_callback = more_langs_cb
+            state_snapshot.add_more_callback = primary_dl_cb
+            state_snapshot.more_langs_callback = secondary_dl_cb
 
-            local more_pill = buildPillButton(self:t("More Languages"), {
+            local secondary_label = primary_is_official and self:t("More Languages") or self:t("Chinese (MOE)")
+            local more_pill = buildPillButton(secondary_label, {
                 width = math.min(Screen:scaleBySize(180), math.floor(card_inner_w * 0.55)),
                 bordersize = 1,
                 color = Blitbuffer.COLOR_GRAY,
@@ -3748,7 +3743,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     padding_h = Screen:scaleBySize(8),
                     margin = 0,
                     show_parent = self,
-                    callback = switch_to_official,
+                    callback = primary_dl_cb,
                 }
                 if add_btn.label_container and add_btn.label_widget then
                     local ok_ic, add_icon = pcall(function()
@@ -3768,7 +3763,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         }
                     end
                 end
-                state_snapshot.add_more_callback = switch_to_official
+                state_snapshot.add_more_callback = primary_dl_cb
                 items[#items + 1] = makeCard(add_btn, inner_w, {
                     radius = 12,
                     bordersize = 1,
@@ -3780,7 +3775,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 })
             end
         end
-    else
+    elseif active_tab == "official" then
         items[#items + 1] = TextBoxWidget:new{
             text = self:t("Free MOE dictionaries · works offline after download"),
             face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
@@ -3976,6 +3971,214 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     title = title_line,
                     summary = summary,
                     status = item.status,
+                    pill_text = pill_text,
+                    callback = open_confirm,
+                }
+            end
+        end
+    elseif active_tab == "curated" then
+        local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
+        self.dict_mgr_curated_cat = cur_cat
+        local curated_items, available = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override)
+
+        local filter_defs = {
+            { key = "all", label = self:t("Filter: All") },
+            { key = "zh", label = self:t("Filter: ZH") },
+            { key = "en", label = self:t("Filter: EN") },
+            { key = "ja_ko", label = self:t("Filter: JA/KO") },
+        }
+        local f_gap = Screen:scaleBySize(8)
+        local f_pill_w = math.max(58, math.floor((inner_w - f_gap * (#filter_defs - 1)) / #filter_defs))
+        local filter_row_items = { align = "center" }
+        for i = 1, #filter_defs do
+            local fd = filter_defs[i]
+            local is_cur = (cur_cat == fd.key)
+            local f_cb = function()
+                self.dict_mgr_curated_cat = fd.key
+                self.dict_mgr_curated_page = 1
+                self:rebuildUI()
+            end
+            state_snapshot.curated_filters[i] = {
+                key = fd.key,
+                label = fd.label,
+                active = is_cur,
+                callback = f_cb,
+            }
+            if i > 1 then
+                filter_row_items[#filter_row_items + 1] = HorizontalSpan:new{ width = f_gap }
+            end
+            filter_row_items[#filter_row_items + 1] = buildPillButton(
+                is_cur and ("✓ " .. fd.label) or fd.label,
+                is_cur and {
+                    width = f_pill_w,
+                    bordersize = 2,
+                    color = Blitbuffer.COLOR_BLACK,
+                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                    bold = true,
+                } or {
+                    width = f_pill_w,
+                    bordersize = 1,
+                    color = Blitbuffer.COLOR_GRAY,
+                    background = Blitbuffer.COLOR_WHITE,
+                    bold = false,
+                },
+                f_cb
+            )
+        end
+        items[#items + 1] = HorizontalGroup:new(filter_row_items)
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+
+        if not available or #curated_items == 0 then
+            local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
+            local empty_msg = (not available)
+                and self:t("Catalog unavailable on this KOReader build.")
+                or self:t("No matching dictionaries in this category.")
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
+            items[#items + 1] = makeCard(
+                TextBoxWidget:new{
+                    text = empty_msg,
+                    face = self:getUiFace(sizes.ui_px),
+                    fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                    width = card_inner_w,
+                    alignment = "center",
+                },
+                inner_w,
+                { radius = 14, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 22 }
+            )
+        else
+            local per_page = self:dictManagerCuratedPerPage(body_h)
+            local total_pages = math.max(1, math.ceil(#curated_items / per_page))
+            local cur_page = self.dict_mgr_curated_page or 1
+            if cur_page > total_pages then cur_page = total_pages end
+            if cur_page < 1 then cur_page = 1 end
+            self.dict_mgr_curated_page = cur_page
+            state_snapshot.curated_category = cur_cat
+            state_snapshot.curated_page = cur_page
+            state_snapshot.curated_total_pages = total_pages
+
+            local helper_line = self:t("Free StarDict dictionaries · works offline after download")
+            if total_pages > 1 then
+                helper_line = helper_line .. string.format(" (%d / %d)", cur_page, total_pages)
+            end
+            items[#items + 1] = TextBoxWidget:new{
+                text = helper_line,
+                face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                width = inner_w,
+                alignment = "left",
+            }
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+
+            -- Map installed names & aliases to mark already-installed catalog entries
+            local installed_names = {}
+            for i = 1, #dicts do
+                local dname = dicts[i]
+                installed_names[dname:lower()] = true
+                local alias = self:catalogAliasFor(dname, self._dictionary_scan_cache)
+                if type(alias) == "string" and alias ~= "" then
+                    installed_names[alias:lower()] = true
+                end
+            end
+
+            local start_idx = (cur_page - 1) * per_page + 1
+            local end_idx = math.min(#curated_items, start_idx + per_page - 1)
+            local card_pad_h = Screen:scaleBySize(14)
+            local card_inner_w = math.max(140, inner_w - card_pad_h * 2 - Screen:scaleBySize(2))
+            local pill_w = math.min(Screen:scaleBySize(112), math.floor(card_inner_w * 0.28))
+            local gap_w = Screen:scaleBySize(10)
+            local left_w = math.max(80, card_inner_w - pill_w - gap_w)
+
+            for i = start_idx, end_idx do
+                local item = curated_items[i]
+                local dir_label = item.dir_tag and self:t(item.dir_tag) or ""
+                local title_line = (item.recommended and ("★ " .. item.name) or item.name)
+                local is_installed = installed_names[(item.name or ""):lower()] == true
+
+                local meta_parts = {}
+                if dir_label ~= "" then
+                    meta_parts[#meta_parts + 1] = "[" .. dir_label .. "]"
+                end
+                if item.entries and item.entries > 0 and self.dict_mgr.formatEntryCount then
+                    meta_parts[#meta_parts + 1] = self.dict_mgr.formatEntryCount(item.entries) .. self:t(" entries")
+                end
+                if item.license and item.license ~= "" then
+                    meta_parts[#meta_parts + 1] = item.license
+                end
+
+                local open_confirm = function()
+                    self:openCuratedDictConfirm(item)
+                end
+
+                local left_tap = TappableBox:new{
+                    VerticalGroup:new{
+                        align = "left",
+                        TextBoxWidget:new{
+                            text = title_line,
+                            face = self:getUiFace(sizes.ui_px),
+                            bold = true,
+                            fgcolor = Blitbuffer.COLOR_BLACK,
+                            width = left_w,
+                            alignment = "left",
+                        },
+                        VerticalSpan:new{ width = Screen:scaleBySize(3) },
+                        TextBoxWidget:new{
+                            text = table.concat(meta_parts, " · "),
+                            face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                            width = left_w,
+                            alignment = "left",
+                        },
+                    },
+                    on_tap = open_confirm,
+                    on_hold = open_confirm,
+                }
+
+                local pill_text = is_installed and ("✓ " .. self:t("Installed")) or self:t("Download")
+                local action_pill = buildPillButton(
+                    pill_text,
+                    is_installed and {
+                        width = pill_w,
+                        bordersize = 1,
+                        color = Blitbuffer.COLOR_GRAY,
+                        background = Blitbuffer.COLOR_WHITE,
+                        bold = false,
+                    } or {
+                        width = pill_w,
+                        bordersize = 2,
+                        color = Blitbuffer.COLOR_BLACK,
+                        background = Blitbuffer.COLOR_WHITE,
+                        bold = true,
+                    },
+                    open_confirm
+                )
+
+                local card = makeCard(
+                    HorizontalGroup:new{
+                        align = "center",
+                        left_tap,
+                        HorizontalSpan:new{ width = gap_w },
+                        action_pill,
+                    },
+                    inner_w,
+                    {
+                        radius = 12,
+                        bordersize = 1,
+                        color = is_installed and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
+                        padding_top = 10,
+                        padding_bottom = 10,
+                        padding_left = 14,
+                        padding_right = 14,
+                    }
+                )
+                items[#items + 1] = card
+                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+
+                state_snapshot.curated_cards[#state_snapshot.curated_cards + 1] = {
+                    name = item.name,
+                    title = title_line,
+                    meta = table.concat(meta_parts, " · "),
+                    recommended = item.recommended,
+                    installed = is_installed,
                     pill_text = pill_text,
                     callback = open_confirm,
                 }
@@ -4311,14 +4514,50 @@ function ZhDictWindow:buildFooterButtons(body_h)
                     self:openOfficialDownloads({ force_refresh = true })
                 end,
             }
-            if self.dict_mgr and self.dict_mgr.loadCuratedCatalog then
-                row[#row + 1] = {
-                    text = self:t("More Languages"),
+            row[#row + 1] = withIcon({
+                text = self:t("Guide"),
+                callback = function()
+                    self:openDictGuide(true)
+                end,
+            }, "info")
+            row[#row + 1] = home_btn
+            return { row }
+        elseif self.dict_mgr_tab == "curated" then
+            local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
+            local curated_items = (self.dict_mgr and self.dict_mgr.loadCuratedCatalog)
+                and (self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override) or {}) or {}
+            local per_page = self:dictManagerCuratedPerPage(body_h)
+            local total_pages = math.max(1, math.ceil(#curated_items / per_page))
+            local cur_page = self.dict_mgr_curated_page or 1
+            if total_pages > 1 then
+                row[#row + 1] = withIcon({
+                    text = self:t("Prev page"),
+                    enabled = cur_page > 1,
                     callback = function()
-                        self:openCuratedDownloads("all", 1)
+                        self:onPrevResult()
                     end,
-                }
+                }, "chevron.left")
+                row[#row + 1] = withIcon({
+                    text = self:t("Next page"),
+                    enabled = cur_page < total_pages,
+                    callback = function()
+                        self:onNextResult()
+                    end,
+                }, "chevron.right")
             end
+            row[#row + 1] = {
+                text = self:t("Refresh"),
+                callback = function()
+                    if self.backend then
+                        if self.backend.clearCache then
+                            self.backend:clearCache()
+                        end
+                        self.backend:listDictionaries(true)
+                    end
+                    self._dictionary_scan_cache = nil
+                    self:rebuildUI()
+                end,
+            }
             row[#row + 1] = withIcon({
                 text = self:t("Guide"),
                 callback = function()
@@ -5020,6 +5259,15 @@ function ZhDictWindow:onNextResult()
                 self.dict_mgr_page = self.dict_mgr_page + 1
                 self:rebuildUI()
             end
+        elseif self.dict_mgr_tab == "curated" and self.dict_mgr and self.dict_mgr.loadCuratedCatalog then
+            local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
+            local curated_items = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override) or {}
+            local per_page = self:dictManagerCuratedPerPage(Screen:getHeight() - Screen:scaleBySize(120))
+            local total_pages = math.max(1, math.ceil(#curated_items / per_page))
+            if (self.dict_mgr_curated_page or 1) < total_pages then
+                self.dict_mgr_curated_page = (self.dict_mgr_curated_page or 1) + 1
+                self:rebuildUI()
+            end
         end
     elseif self.view_mode == "dicts" then
         local entries = self:buildDictEntries()
@@ -5058,6 +5306,9 @@ function ZhDictWindow:onPrevResult()
     elseif self.view_mode == "dict_mgr" then
         if self.dict_mgr_tab == "installed" and self.dict_mgr_page > 1 then
             self.dict_mgr_page = self.dict_mgr_page - 1
+            self:rebuildUI()
+        elseif self.dict_mgr_tab == "curated" and (self.dict_mgr_curated_page or 1) > 1 then
+            self.dict_mgr_curated_page = self.dict_mgr_curated_page - 1
             self:rebuildUI()
         end
     elseif self.view_mode == "dicts" then
