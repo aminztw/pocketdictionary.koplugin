@@ -1684,9 +1684,14 @@ function DictMgr:extractZipSafely(zip_path, target_folder_dir, expected_folder)
     return true, nil, valid_count
 end
 
-function DictMgr:installOfficialDict(item, opts)
-    opts = opts or {}
-    local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
+function DictMgr:getFileSize(path)
+    if type(path) ~= "string" or path == "" then
+        return 0
+    end
+    return fileSize(path, self.lfs)
+end
+
+function DictMgr:prepareOfficialDownload(item)
     if type(item) ~= "table" or not isSafeSingleName(item.id)
         or not isSafeSingleName(item.folder) or not isSafeSingleName(item.stem)
         or type(item.url) ~= "string" or item.url == "" then
@@ -1703,13 +1708,14 @@ function DictMgr:installOfficialDict(item, opts)
         return false, root_err or "mkdir_failed"
     end
 
+    local stamp = tostring(os.time())
     local tmp_root = self.koreader_dict_dir .. "/.zhdict_dl_tmp"
-    local session_dir = tmp_root .. "/" .. item.id .. "_" .. tostring(os.time())
+    local session_dir = tmp_root .. "/" .. item.id .. "_" .. stamp
     local zip_path = session_dir .. "/archive.zip.part"
     local stage_dir = session_dir .. "/stage"
     local stage_dict_dir = stage_dir .. "/" .. item.folder
     local target_dir = self.koreader_dict_dir .. "/" .. item.folder
-    local backup_dir = tmp_root .. "/bak_" .. item.folder .. "_" .. tostring(os.time())
+    local backup_dir = tmp_root .. "/bak_" .. item.folder .. "_" .. stamp
 
     if self.bundled_dir and isInsideDir(target_dir, self.bundled_dir) then
         return false, "builtin_protected"
@@ -1718,122 +1724,180 @@ function DictMgr:installOfficialDict(item, opts)
         return false, "symlink_path"
     end
 
-    local function cleanupSession()
-        removeTreeInside(session_dir, self.koreader_dict_dir, self.lfs)
-        if isDirEmpty(tmp_root, self.lfs) and self.lfs.rmdir then
-            pcall(self.lfs.rmdir, tmp_root)
-        end
-    end
-
     local ok_tmp, tmp_err = mkdirRecursive(session_dir, self.lfs)
     if not ok_tmp then
         return false, tmp_err or "mkdir_failed"
     end
 
+    return true, {
+        id = item.id,
+        folder = item.folder,
+        stem = item.stem,
+        bookname = item.bookname,
+        version = item.version,
+        url = item.url,
+        zip_size_bytes = tonumber(item.zip_size_bytes) or 0,
+        zip_sha256 = type(item.zip_sha256) == "string" and item.zip_sha256 or nil,
+        tmp_root = tmp_root,
+        session_dir = session_dir,
+        zip_path = zip_path,
+        stage_dict_dir = stage_dict_dir,
+        target_dir = target_dir,
+        backup_dir = backup_dir,
+    }
+end
+
+function DictMgr:cleanupOfficialSession(session)
+    if type(session) ~= "table" or not self.koreader_dict_dir or not self.lfs then
+        return
+    end
+    if type(session.session_dir) == "string" then
+        removeTreeInside(session.session_dir, self.koreader_dict_dir, self.lfs)
+    end
+    if type(session.tmp_root) == "string" and isDirEmpty(session.tmp_root, self.lfs) and self.lfs.rmdir then
+        pcall(self.lfs.rmdir, session.tmp_root)
+    end
+end
+
+function DictMgr:downloadOfficialArchive(session, opts)
+    opts = opts or {}
+    if type(session) ~= "table" or type(session.zip_path) ~= "string" or type(session.url) ~= "string" then
+        return false, "invalid_session"
+    end
+    local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
     if on_progress then
-        local cont = on_progress("downloading", 0, item.zip_size_bytes or 0)
+        local cont = on_progress("downloading", 0, session.zip_size_bytes or 0)
         if cont == false then
-            cleanupSession()
+            self:cleanupOfficialSession(session)
             return false, "cancelled"
         end
     end
-
     local req_fn = self.http_request or DictMgr.httpRequest
-    local ok_dl, dl_res = req_fn(item.url, {
-        dest_path = zip_path,
-        expected_size = item.zip_size_bytes or 0,
+    local ok_dl, dl_res = req_fn(session.url, {
+        dest_path = session.zip_path,
+        expected_size = session.zip_size_bytes or 0,
         allow_http = opts.allow_http,
         on_progress = on_progress and function(downloaded, total)
             return on_progress("downloading", downloaded, total)
         end or nil,
     })
     if not ok_dl then
-        cleanupSession()
+        self:cleanupOfficialSession(session)
         return false, tostring(dl_res or "download_failed")
     end
+    return true, dl_res
+end
 
-    if on_progress then
-        on_progress("verifying", item.zip_size_bytes or 0, item.zip_size_bytes or 0)
+function DictMgr:verifyOfficialArchive(session)
+    if type(session) ~= "table" or type(session.zip_path) ~= "string" then
+        return false, "invalid_session"
     end
-
-    if type(item.zip_size_bytes) == "number" and item.zip_size_bytes > 0 then
-        local actual_size = fileSize(zip_path, self.lfs)
-        if actual_size ~= item.zip_size_bytes then
-            cleanupSession()
+    if type(session.zip_size_bytes) == "number" and session.zip_size_bytes > 0 then
+        local actual_size = fileSize(session.zip_path, self.lfs)
+        if actual_size ~= session.zip_size_bytes then
+            self:cleanupOfficialSession(session)
             return false, "size_mismatch"
         end
     end
-
-    if type(item.zip_sha256) == "string" and #item.zip_sha256 == 64 then
-        local actual_sha, sha_err = self:sha256File(zip_path)
+    if type(session.zip_sha256) == "string" and #session.zip_sha256 == 64 then
+        local actual_sha, sha_err = self:sha256File(session.zip_path)
         if not actual_sha then
-            cleanupSession()
+            self:cleanupOfficialSession(session)
             return false, sha_err or "sha256_failed"
         end
-        if actual_sha:lower() ~= item.zip_sha256:lower() then
-            cleanupSession()
+        if actual_sha:lower() ~= session.zip_sha256:lower() then
+            self:cleanupOfficialSession(session)
             return false, "checksum_mismatch"
         end
     end
+    return true, nil
+end
 
-    if on_progress then
-        on_progress("extracting", 0, 0)
+function DictMgr:extractAndInstallOfficialArchive(session)
+    if type(session) ~= "table" or type(session.zip_path) ~= "string"
+        or type(session.stage_dict_dir) ~= "string" or type(session.target_dir) ~= "string" then
+        return false, "invalid_session"
     end
-
-    local ok_ex, ex_err = self:extractZipSafely(zip_path, stage_dict_dir, item.folder)
+    local ok_ex, ex_err = self:extractZipSafely(session.zip_path, session.stage_dict_dir, session.folder)
     if not ok_ex then
-        cleanupSession()
+        self:cleanupOfficialSession(session)
         return false, ex_err or "extract_failed"
     end
 
-    local staged_ifo = stage_dict_dir .. "/" .. item.stem .. ".ifo"
-    local has_idx = fileExists(stage_dict_dir .. "/" .. item.stem .. ".idx")
-        or fileExists(stage_dict_dir .. "/" .. item.stem .. ".idx.gz")
-    local has_dict = fileExists(stage_dict_dir .. "/" .. item.stem .. ".dict.dz")
-        or fileExists(stage_dict_dir .. "/" .. item.stem .. ".dict")
-    local has_usage = fileExists(stage_dict_dir .. "/" .. DictMgr.USAGE_INSTRUCTIONS_FILE)
+    local staged_ifo = session.stage_dict_dir .. "/" .. session.stem .. ".ifo"
+    local has_idx = fileExists(session.stage_dict_dir .. "/" .. session.stem .. ".idx")
+        or fileExists(session.stage_dict_dir .. "/" .. session.stem .. ".idx.gz")
+    local has_dict = fileExists(session.stage_dict_dir .. "/" .. session.stem .. ".dict.dz")
+        or fileExists(session.stage_dict_dir .. "/" .. session.stem .. ".dict")
+    local has_usage = fileExists(session.stage_dict_dir .. "/" .. DictMgr.USAGE_INSTRUCTIONS_FILE)
     if not fileExists(staged_ifo) or not has_idx or not has_dict or not has_usage then
-        cleanupSession()
+        self:cleanupOfficialSession(session)
         return false, "incomplete_dictionary_package"
     end
 
-    if on_progress then
-        on_progress("installing", 0, 0)
-    end
-
     local backed_up = false
-    if isDirectory(target_dir, self.lfs) then
-        local ok_bak, bak_err = os.rename(target_dir, backup_dir)
+    if isDirectory(session.target_dir, self.lfs) then
+        local ok_bak, bak_err = os.rename(session.target_dir, session.backup_dir)
         if not ok_bak then
-            cleanupSession()
+            self:cleanupOfficialSession(session)
             return false, tostring(bak_err or "backup_failed")
         end
         backed_up = true
     end
 
-    local ok_swap, swap_err = os.rename(stage_dict_dir, target_dir)
+    local ok_swap, swap_err = os.rename(session.stage_dict_dir, session.target_dir)
     if not ok_swap then
         if backed_up then
-            os.rename(backup_dir, target_dir)
+            os.rename(session.backup_dir, session.target_dir)
         end
-        cleanupSession()
+        self:cleanupOfficialSession(session)
         return false, tostring(swap_err or "install_swap_failed")
     end
 
     if backed_up then
-        removeTreeInside(backup_dir, self.koreader_dict_dir, self.lfs)
+        removeTreeInside(session.backup_dir, self.koreader_dict_dir, self.lfs)
     end
-    cleanupSession()
+    self:cleanupOfficialSession(session)
 
-    local bookname = self:parseIfoBookname(target_dir .. "/" .. item.stem .. ".ifo", item.bookname or item.stem)
+    local bookname = self:parseIfoBookname(
+        session.target_dir .. "/" .. session.stem .. ".ifo",
+        session.bookname or session.stem
+    )
     return true, {
-        id = item.id,
-        dir = target_dir,
-        folder = item.folder,
-        stem = item.stem,
+        id = session.id,
+        dir = session.target_dir,
+        folder = session.folder,
+        stem = session.stem,
         bookname = bookname,
-        version = item.version,
+        version = session.version,
     }
+end
+
+function DictMgr:installOfficialDict(item, opts)
+    opts = opts or {}
+    local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
+    local ok_prep, session = self:prepareOfficialDownload(item)
+    if not ok_prep then
+        return false, session
+    end
+
+    local ok_dl, dl_err = self:downloadOfficialArchive(session, opts)
+    if not ok_dl then
+        return false, dl_err
+    end
+
+    if on_progress then
+        on_progress("verifying", session.zip_size_bytes or 0, session.zip_size_bytes or 0)
+    end
+    local ok_ver, ver_err = self:verifyOfficialArchive(session)
+    if not ok_ver then
+        return false, ver_err
+    end
+
+    if on_progress then
+        on_progress("extracting", 0, 0)
+    end
+    return self:extractAndInstallOfficialArchive(session)
 end
 
 function DictMgr.downloadCatalogDict(reader_dict, raw_entry)

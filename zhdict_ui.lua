@@ -1757,21 +1757,22 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
     end
 
     local function runDownload()
-        local progress_msg
+        local is_large = (tonumber(item.zip_size_bytes) or 0) >= (15 * 1024 * 1024)
+        local step1_msg
         if size_str ~= "" then
-            progress_msg = string.format(
-                self:t('Downloading "%s" (%s)...\nTap to cancel. Please keep Wi-Fi connected.'),
+            step1_msg = string.format(
+                self:t('Step 1/3: Downloading "%s" (%s)...\nTap to cancel. Please keep Wi-Fi connected.'),
                 title,
                 size_str
             )
         else
-            progress_msg = string.format(
-                self:t('Downloading "%s"...\nTap to cancel. Please keep Wi-Fi connected.'),
+            step1_msg = string.format(
+                self:t('Step 1/3: Downloading "%s"...\nTap to cancel. Please keep Wi-Fi connected.'),
                 title
             )
         end
-        if (tonumber(item.zip_size_bytes) or 0) >= (15 * 1024 * 1024) then
-            progress_msg = progress_msg .. "\n"
+        if is_large then
+            step1_msg = step1_msg .. "\n"
                 .. self:t("Large file: download and verification may take 1-2 minutes depending on Wi-Fi speed.")
         end
 
@@ -1780,13 +1781,125 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
         local can_trap = ok_trap and Trapper and type(Trapper.wrap) == "function"
             and type(Trapper.dismissableRunInSubprocess) == "function"
             and ok_info and InfoMessage
-        if can_trap then
+        local has_stages = self.dict_mgr
+            and type(self.dict_mgr.prepareOfficialDownload) == "function"
+            and type(self.dict_mgr.downloadOfficialArchive) == "function"
+            and type(self.dict_mgr.verifyOfficialArchive) == "function"
+            and type(self.dict_mgr.extractAndInstallOfficialArchive) == "function"
+
+        if can_trap and has_stages then
+            Trapper:wrap(function()
+                local ok_prep, session = self.dict_mgr:prepareOfficialDownload(item)
+                if not ok_prep then
+                    finishDownload(false, session)
+                    return
+                end
+
+                -- Gentle e-ink-friendly progress polling during Stage 1 download
+                local poll_active = true
+                local last_pct = -10
+                local last_bytes = 0
+                local total_bytes = tonumber(item.zip_size_bytes) or 0
+                local ok_notif, Notification = pcall(require, "ui/widget/notification")
+                local can_notify = ok_notif and Notification and type(Notification.notify) == "function"
+                    and type(UIManager.scheduleIn) == "function"
+                    and type(self.dict_mgr.getFileSize) == "function"
+                local poll_fn
+                poll_fn = function()
+                    if not poll_active then
+                        return
+                    end
+                    local cur = self.dict_mgr:getFileSize(session.zip_path) or 0
+                    if cur > 0 then
+                        if total_bytes > 0 then
+                            local pct = math.min(99, math.floor((cur * 100) / total_bytes))
+                            if pct >= last_pct + 15 and cur > last_bytes then
+                                last_pct = pct
+                                last_bytes = cur
+                                pcall(Notification.notify, Notification, string.format(
+                                    self:t("Downloading: %s / %s (%d%%)"),
+                                    self.dict_mgr.formatSize(cur),
+                                    self.dict_mgr.formatSize(total_bytes),
+                                    pct
+                                ))
+                            end
+                        elseif cur >= last_bytes + (2 * 1024 * 1024) then
+                            last_bytes = cur
+                            pcall(Notification.notify, Notification, string.format(
+                                self:t("Downloading: %s"),
+                                self.dict_mgr.formatSize(cur)
+                            ))
+                        end
+                    end
+                    if poll_active then
+                        UIManager:scheduleIn(2.5, poll_fn)
+                    end
+                end
+                if can_notify then
+                    UIManager:scheduleIn(2.5, poll_fn)
+                end
+
+                local c1, p1 = Trapper:dismissableRunInSubprocess(function()
+                    local ok_dl, dl_res = self.dict_mgr:downloadOfficialArchive(session)
+                    return { ok = ok_dl == true, res = dl_res }
+                end, InfoMessage:new{ text = step1_msg })
+
+                poll_active = false
+                if type(UIManager.unschedule) == "function" then
+                    pcall(UIManager.unschedule, UIManager, poll_fn)
+                end
+
+                if not c1 then
+                    finishDownload(false, "cancelled")
+                    return
+                end
+                if type(p1) ~= "table" or not p1.ok then
+                    finishDownload(false, (type(p1) == "table" and p1.res) or "download_failed")
+                    return
+                end
+
+                -- Stage 2: SHA-256 verification
+                local step2_msg = string.format(
+                    self:t('Step 2/3: Verifying "%s"...\nChecking file integrity (SHA-256).'),
+                    title
+                )
+                local c2, p2 = Trapper:dismissableRunInSubprocess(function()
+                    local ok_v, v_err = self.dict_mgr:verifyOfficialArchive(session)
+                    return { ok = ok_v == true, res = v_err }
+                end, InfoMessage:new{ text = step2_msg })
+                if not c2 then
+                    finishDownload(false, "cancelled")
+                    return
+                end
+                if type(p2) ~= "table" or not p2.ok then
+                    finishDownload(false, (type(p2) == "table" and p2.res) or "checksum_mismatch")
+                    return
+                end
+
+                -- Stage 3: Safe extraction & atomic swap
+                local step3_msg = string.format(
+                    self:t('Step 3/3: Installing "%s"...\nExtracting files, please wait.'),
+                    title
+                )
+                local c3, p3 = Trapper:dismissableRunInSubprocess(function()
+                    local ok_i, i_res = self.dict_mgr:extractAndInstallOfficialArchive(session)
+                    return { ok = ok_i == true, res = i_res }
+                end, InfoMessage:new{ text = step3_msg })
+                if not c3 then
+                    finishDownload(false, "cancelled")
+                elseif type(p3) == "table" then
+                    finishDownload(p3.ok, p3.res)
+                else
+                    finishDownload(false, "install_failed")
+                end
+            end)
+        elseif can_trap then
             Trapper:wrap(function()
                 local completed, payload = Trapper:dismissableRunInSubprocess(function()
                     local ok, res = self.dict_mgr:installOfficialDict(item)
                     return { ok = ok == true, res = res }
                 end, InfoMessage:new{
-                    text = progress_msg,
+                    text = step1_msg,
                 })
                 if not completed then
                     finishDownload(false, "cancelled")
