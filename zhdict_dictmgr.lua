@@ -1108,7 +1108,8 @@ function DictMgr.httpRequest(url, opts)
     end
     local allow_http = opts.allow_http == true
     local max_redirects = tonumber(opts.max_redirects) or 5
-    local dest_path = opts.dest_path
+    local method = (type(opts.method) == "string" and opts.method ~= "") and opts.method or "GET"
+    local dest_path = (method ~= "HEAD") and opts.dest_path or nil
     local on_progress = type(opts.on_progress) == "function" and opts.on_progress or nil
 
     local ok_ltn12, ltn12 = pcall(require, "ltn12")
@@ -1165,7 +1166,9 @@ function DictMgr.httpRequest(url, opts)
         local expected_size = tonumber(opts.expected_size) or 0
 
         local sink
-        if dest_path then
+        if method == "HEAD" then
+            sink = nil
+        elseif dest_path then
             local open_err
             dst_fh, open_err = io.open(dest_path, "wb")
             if not dst_fh then
@@ -1211,7 +1214,7 @@ function DictMgr.httpRequest(url, opts)
 
         local req = {
             url = current_url,
-            method = "GET",
+            method = method,
             headers = {
                 ["User-Agent"] = "PocketDictionary-KOReader/1.0",
                 ["Accept"] = dest_path and "*/*" or "application/json",
@@ -1270,6 +1273,9 @@ function DictMgr.httpRequest(url, opts)
             end
             return false, "http_" .. tostring(status)
         else
+            if method == "HEAD" then
+                return true, "", status, resp_headers
+            end
             if dest_path then
                 if on_progress then
                     local total = tonumber(lookupHeaderCaseInsensitive(resp_headers, "content-length")) or expected_size
@@ -1903,6 +1909,342 @@ function DictMgr:installOfficialDict(item, opts)
         on_progress("extracting", 0, 0)
     end
     return self:extractAndInstallOfficialArchive(session)
+end
+
+function DictMgr.httpHeadSize(url, opts)
+    opts = opts or {}
+    local req_fn = opts.http_request or DictMgr.httpRequest
+    local ok, _, _, headers = req_fn(url, {
+        method = "HEAD",
+        allow_http = opts.allow_http == true,
+        block_timeout = 8,
+        total_timeout = 12,
+    })
+    if not ok or type(headers) ~= "table" then
+        return 0
+    end
+    return tonumber(lookupHeaderCaseInsensitive(headers, "content-length")) or 0
+end
+
+function DictMgr:readNumberFile(path)
+    if type(path) ~= "string" or path == "" then
+        return 0
+    end
+    local fh = io.open(path, "rb")
+    if not fh then
+        return 0
+    end
+    local raw = fh:read("*a")
+    fh:close()
+    return tonumber(raw and raw:match("%d+")) or 0
+end
+
+local function safeCuratedFolderName(name, url)
+    local stem = ""
+    if type(url) == "string" and url ~= "" then
+        local base = url:gsub("[?#].*$", ""):match("([^/]+)$") or ""
+        stem = base:gsub("%.tar%.gz$", ""):gsub("%.tar%.bz2$", ""):gsub("%.tar%.xz$", "")
+            :gsub("%.tgz$", ""):gsub("%.zip$", "")
+    end
+    if stem == "" and type(name) == "string" then
+        stem = name
+    end
+    stem = stem:gsub("[^%w_%-]", "_"):gsub("_+", "_"):gsub("^_+", ""):gsub("_+$", "")
+    if stem == "" or stem == "." or stem == ".." then
+        stem = "curated_dict"
+    end
+    if #stem > 64 then
+        stem = stem:sub(1, 64)
+    end
+    return stem
+end
+
+local function archiveExtFromUrl(url)
+    local lower = type(url) == "string" and url:gsub("[?#].*$", ""):lower() or ""
+    if lower:sub(-7) == ".tar.gz" then return ".tar.gz" end
+    if lower:sub(-8) == ".tar.bz2" then return ".tar.bz2" end
+    if lower:sub(-7) == ".tar.xz" then return ".tar.xz" end
+    if lower:sub(-4) == ".tgz" then return ".tgz" end
+    if lower:sub(-4) == ".zip" then return ".zip" end
+    return ".archive"
+end
+
+local function normalizeCuratedEntryPath(raw_path)
+    if type(raw_path) ~= "string" or raw_path == "" then
+        return nil, "empty_entry_path"
+    end
+    if raw_path:sub(1, 1) == "/" or raw_path:sub(1, 1) == "\\"
+        or raw_path:find("\\", 1, true) or raw_path:find(":", 1, true)
+        or raw_path:find("%z") then
+        return nil, "unsafe_archive_path"
+    end
+    if raw_path:sub(-1) == "/" then
+        return nil, "directory"
+    end
+    local clean_parts = {}
+    for seg in raw_path:gmatch("[^/]+") do
+        if seg == "." then
+            -- ignore benign "./" prefix in tar archives
+        elseif seg == ".." or seg == "" then
+            return nil, "unsafe_archive_path"
+        else
+            clean_parts[#clean_parts + 1] = seg
+        end
+    end
+    if #clean_parts == 0 then
+        return nil, "directory"
+    end
+    return table.concat(clean_parts, "/"), nil
+end
+
+function DictMgr:prepareCuratedDownload(raw_entry)
+    if type(raw_entry) ~= "table" or type(raw_entry.url) ~= "string" or raw_entry.url == "" then
+        return false, "invalid_item"
+    end
+    local url = raw_entry.url
+    if url:sub(1, 8) ~= "https://" and url:sub(1, 7) ~= "http://" then
+        return false, "insecure_url"
+    end
+    if not self.koreader_dict_dir or not self.lfs then
+        return false, "missing_target_dir"
+    end
+    local ok_root, root_err = mkdirRecursive(self.koreader_dict_dir, self.lfs)
+    if not ok_root then
+        return false, root_err or "mkdir_failed"
+    end
+
+    local folder = safeCuratedFolderName(raw_entry.name, url)
+    local ext = archiveExtFromUrl(url)
+    local stamp = tostring(os.time())
+    local tmp_root = self.koreader_dict_dir .. "/.zhdict_dl_tmp"
+    local session_dir = tmp_root .. "/curated_" .. folder .. "_" .. stamp
+    local archive_path = session_dir .. "/archive" .. ext
+    local total_size_path = session_dir .. "/total_bytes.txt"
+    local stage_dir = session_dir .. "/stage"
+    local target_dir = self.koreader_dict_dir .. "/" .. folder
+    local backup_dir = tmp_root .. "/bak_" .. folder .. "_" .. stamp
+
+    if self.bundled_dir and isInsideDir(target_dir, self.bundled_dir) then
+        return false, "builtin_protected"
+    end
+    if hasSymlinkComponent(target_dir, self.lfs) or hasSymlinkComponent(tmp_root, self.lfs) then
+        return false, "symlink_path"
+    end
+
+    local ok_tmp, tmp_err = mkdirRecursive(session_dir, self.lfs)
+    if not ok_tmp then
+        return false, tmp_err or "mkdir_failed"
+    end
+
+    return true, {
+        name = type(raw_entry.name) == "string" and raw_entry.name or folder,
+        folder = folder,
+        url = url,
+        ifo_lang = type(raw_entry.ifo_lang) == "string" and raw_entry.ifo_lang or nil,
+        tmp_root = tmp_root,
+        session_dir = session_dir,
+        archive_path = archive_path,
+        total_size_path = total_size_path,
+        stage_dir = stage_dir,
+        target_dir = target_dir,
+        backup_dir = backup_dir,
+    }
+end
+
+function DictMgr:downloadCuratedArchive(session, opts)
+    opts = opts or {}
+    if type(session) ~= "table" or type(session.archive_path) ~= "string" or type(session.url) ~= "string" then
+        return false, "invalid_session"
+    end
+    local req_fn = self.http_request or DictMgr.httpRequest
+    local total_bytes = DictMgr.httpHeadSize(session.url, {
+        allow_http = true,
+        http_request = req_fn,
+    })
+    if total_bytes > 0 and type(session.total_size_path) == "string" then
+        local tf = io.open(session.total_size_path, "wb")
+        if tf then
+            tf:write(tostring(total_bytes))
+            tf:close()
+        end
+    end
+
+    local ok_dl, dl_res = req_fn(session.url, {
+        dest_path = session.archive_path,
+        expected_size = total_bytes,
+        allow_http = true,
+    })
+    if not ok_dl then
+        self:cleanupOfficialSession(session)
+        return false, tostring(dl_res or "download_failed")
+    end
+    return true, dl_res
+end
+
+function DictMgr:extractAndInstallCuratedArchive(session)
+    if type(session) ~= "table" or type(session.archive_path) ~= "string"
+        or type(session.stage_dir) ~= "string" or type(session.target_dir) ~= "string" then
+        return false, "invalid_session"
+    end
+    if not self.koreader_dict_dir or not isInsideDir(session.target_dir, self.koreader_dict_dir)
+        or hasSymlinkComponent(session.target_dir, self.lfs) then
+        self:cleanupOfficialSession(session)
+        return false, "unsafe_path"
+    end
+
+    local ok_mk, mk_err = mkdirRecursive(session.stage_dir, self.lfs)
+    if not ok_mk then
+        self:cleanupOfficialSession(session)
+        return false, mk_err or "mkdir_failed"
+    end
+
+    if type(self.extract_curated) == "function" then
+        local ok_ex, ex_err = self.extract_curated(session.archive_path, session.stage_dir)
+        if not ok_ex then
+            self:cleanupOfficialSession(session)
+            return false, tostring(ex_err or "extract_failed")
+        end
+    else
+        local ok_arc, Archiver = pcall(require, "ffi/archiver")
+        if not ok_arc or not Archiver or not Archiver.Reader then
+            self:cleanupOfficialSession(session)
+            return false, "archiver_unavailable"
+        end
+        local arc = Archiver.Reader:new()
+        if not arc:open(session.archive_path) then
+            local err = arc.err or "archive_open_failed"
+            arc:close()
+            self:cleanupOfficialSession(session)
+            return false, tostring(err)
+        end
+        local extracted = 0
+        local extract_err = nil
+        for entry in arc:iterate() do
+            local mode = type(entry) == "table" and entry.mode or nil
+            if mode == "link" or mode == "symlink" then
+                extract_err = "symlink_in_archive"
+                break
+            end
+            if mode ~= "directory" and mode ~= "dir" then
+                local entry_path = type(entry) == "table" and entry.path or nil
+                local rel_path, path_err = normalizeCuratedEntryPath(entry_path)
+                if path_err ~= "directory" then
+                    if not rel_path then
+                        extract_err = path_err or "unsafe_archive_path"
+                        break
+                    end
+                    local dst_file = session.stage_dir .. "/" .. rel_path
+                    local parent_dir = dst_file:match("^(.*)/[^/]+$")
+                    if parent_dir and parent_dir ~= session.stage_dir then
+                        local ok_p, p_err = mkdirRecursive(parent_dir, self.lfs)
+                        if not ok_p then
+                            extract_err = p_err or "mkdir_failed"
+                            break
+                        end
+                    end
+                    local ok_ex = arc:extractToPath(entry_path, dst_file)
+                    if not ok_ex then
+                        extract_err = tostring(arc.err or "extract_failed")
+                        break
+                    end
+                    extracted = extracted + 1
+                end
+            end
+        end
+        local arc_err = arc.err
+        arc:close()
+        if extract_err or arc_err or extracted == 0 then
+            self:cleanupOfficialSession(session)
+            return false, tostring(extract_err or arc_err or "empty_archive")
+        end
+    end
+
+    -- Unwrap single top-level directory if archive contained a single root folder
+    local install_src = session.stage_dir
+    local top_entries = {}
+    local ok_iter, iter, state = pcall(self.lfs.dir, session.stage_dir)
+    if ok_iter and iter then
+        for name in iter, state do
+            if name ~= "." and name ~= ".." then
+                top_entries[#top_entries + 1] = name
+            end
+        end
+    end
+    if #top_entries == 1 then
+        local only_path = session.stage_dir .. "/" .. top_entries[1]
+        if isDirectory(only_path, self.lfs) and not isSymlink(only_path, self.lfs) then
+            install_src = only_path
+        end
+    end
+
+    -- Verify at least one .ifo file exists and optionally append ifo_lang
+    local ifo_files = {}
+    local function collectIfos(dir, depth)
+        if depth > 3 then return end
+        local ok_d, d_iter, d_state = pcall(self.lfs.dir, dir)
+        if not ok_d or not d_iter then return end
+        for name in d_iter, d_state do
+            if name ~= "." and name ~= ".." then
+                local p = dir .. "/" .. name
+                if isDirectory(p, self.lfs) and not isSymlink(p, self.lfs) then
+                    collectIfos(p, depth + 1)
+                elseif name:lower():sub(-4) == ".ifo" then
+                    ifo_files[#ifo_files + 1] = p
+                end
+            end
+        end
+    end
+    collectIfos(install_src, 0)
+    if #ifo_files == 0 then
+        self:cleanupOfficialSession(session)
+        return false, "incomplete_dictionary_package"
+    end
+
+    if type(session.ifo_lang) == "string" and session.ifo_lang ~= "" then
+        for i = 1, #ifo_files do
+            local f = io.open(ifo_files[i], "rb")
+            local content = f and f:read("*a") or ""
+            if f then f:close() end
+            if not content:find("\nlang=", 1, true) and not content:find("^lang=") then
+                local af = io.open(ifo_files[i], "ab")
+                if af then
+                    local prefix = (#content > 0 and content:sub(-1) ~= "\n") and "\n" or ""
+                    af:write(prefix .. "lang=" .. session.ifo_lang .. "\n")
+                    af:close()
+                end
+            end
+        end
+    end
+
+    local backed_up = false
+    if isDirectory(session.target_dir, self.lfs) then
+        local ok_bak, bak_err = os.rename(session.target_dir, session.backup_dir)
+        if not ok_bak then
+            self:cleanupOfficialSession(session)
+            return false, tostring(bak_err or "backup_failed")
+        end
+        backed_up = true
+    end
+
+    local ok_swap, swap_err = os.rename(install_src, session.target_dir)
+    if not ok_swap then
+        if backed_up then
+            os.rename(session.backup_dir, session.target_dir)
+        end
+        self:cleanupOfficialSession(session)
+        return false, tostring(swap_err or "install_swap_failed")
+    end
+
+    if backed_up then
+        removeTreeInside(session.backup_dir, self.koreader_dict_dir, self.lfs)
+    end
+    self:cleanupOfficialSession(session)
+
+    return true, {
+        name = session.name,
+        folder = session.folder,
+        dir = session.target_dir,
+    }
 end
 
 function DictMgr.downloadCatalogDict(reader_dict, raw_entry)

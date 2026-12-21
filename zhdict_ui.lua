@@ -1954,27 +1954,186 @@ function ZhDictWindow:openCuratedDictConfirm(item)
         info_lines[#info_lines + 1] = string.format(self:t("%s: %s"), self:t("License"), item.license)
     end
     info_lines[#info_lines + 1] = ""
-    info_lines[#info_lines + 1] = self:t("Downloads via KOReader into koreader/data/dict/ (Wi-Fi required). After downloading, tap Refresh in Manage Dictionaries.")
+    local has_native_curated = self.dict_mgr
+        and type(self.dict_mgr.prepareCuratedDownload) == "function"
+        and type(self.dict_mgr.downloadCuratedArchive) == "function"
+        and type(self.dict_mgr.extractAndInstallCuratedArchive) == "function"
+    if has_native_curated then
+        info_lines[#info_lines + 1] = self:t("Requires Wi-Fi to download. Works completely offline afterward.")
+    else
+        info_lines[#info_lines + 1] = self:t("Downloads via KOReader into koreader/data/dict/ (Wi-Fi required). After downloading, tap Refresh in Manage Dictionaries.")
+    end
 
     self:showConfirm{
         text = table.concat(info_lines, "\n"),
         ok_text = self:t("Download"),
         cancel_text = self:t("Cancel"),
         ok_callback = function()
-            local function startDownload()
-                self:rememberCatalogAlias(item.raw)
-                local ok, err = self.dict_mgr.downloadCatalogDict(self.reader_dictionary, item.raw)
-                if not ok then
-                    if err == "downloader_unavailable" then
-                        self:showInfo(self:t("KOReader downloader is unavailable in this view."), 4)
-                    else
-                        self:showInfo(string.format(self:t("Operation failed: %s"), tostring(err)), 4)
-                    end
-                end
-            end
-            self:runWithNetwork(startDownload)
+            self:startCuratedDictDownload(item)
         end,
     }
+end
+
+function ZhDictWindow:startCuratedDictDownload(item)
+    if type(item) ~= "table" or type(item.raw) ~= "table" then
+        return
+    end
+    local title = item.name or item.raw.name or ""
+
+    local function finishDownload(ok, res)
+        if self.dict_mgr and self.dict_mgr.cleanupDownloadTmp then
+            self.dict_mgr:cleanupDownloadTmp()
+        end
+        if not ok then
+            self:showInfo(self:formatDownloadError(res), 4)
+            return
+        end
+        if self.backend then
+            if self.backend.clearCache then
+                self.backend:clearCache()
+            end
+            self.backend:listDictionaries(true)
+        end
+        if self.reader_dictionary and type(self.reader_dictionary.init) == "function" then
+            pcall(self.reader_dictionary.init, self.reader_dictionary)
+        end
+        self._dictionary_scan_cache = nil
+        self._builtin_dict_names = nil
+        self:rebuildUI()
+
+        self:showConfirm{
+            text = string.format(self:t('"%s" is ready to use offline!'), title),
+            ok_text = self:t("Start searching"),
+            cancel_text = self:t("Download more"),
+            ok_callback = function()
+                self.view_mode = "home"
+                self:rebuildUI()
+            end,
+            cancel_callback = function()
+                self:openCuratedDownloads(self.dict_mgr_curated_cat, self.dict_mgr_curated_page)
+            end,
+        }
+    end
+
+    local function startDownload()
+        self:rememberCatalogAlias(item.raw)
+
+        local ok_trap, Trapper = pcall(require, "ui/trapper")
+        local ok_info, InfoMessage = pcall(require, "ui/widget/infomessage")
+        local can_trap = ok_trap and Trapper and type(Trapper.wrap) == "function"
+            and type(Trapper.dismissableRunInSubprocess) == "function"
+            and ok_info and InfoMessage
+        local has_native = self.dict_mgr
+            and type(self.dict_mgr.prepareCuratedDownload) == "function"
+            and type(self.dict_mgr.downloadCuratedArchive) == "function"
+            and type(self.dict_mgr.extractAndInstallCuratedArchive) == "function"
+
+        if can_trap and has_native then
+            Trapper:wrap(function()
+                local ok_prep, session = self.dict_mgr:prepareCuratedDownload(item.raw)
+                if not ok_prep then
+                    finishDownload(false, session)
+                    return
+                end
+
+                local poll_active = true
+                local last_pct = -5
+                local last_bytes = 0
+                local ok_notif, Notification = pcall(require, "ui/widget/notification")
+                local can_notify = ok_notif and Notification and type(Notification.notify) == "function"
+                    and type(UIManager.scheduleIn) == "function"
+                    and type(self.dict_mgr.getFileSize) == "function"
+                local notify_source = (can_notify and Notification.SOURCE_ALWAYS_SHOW) or 0x8000
+                local poll_fn
+                poll_fn = function()
+                    if not poll_active then
+                        return
+                    end
+                    local cur = self.dict_mgr:getFileSize(session.archive_path) or 0
+                    local total_bytes = (type(self.dict_mgr.readNumberFile) == "function")
+                        and (self.dict_mgr:readNumberFile(session.total_size_path) or 0) or 0
+                    if cur > 0 then
+                        if total_bytes > 0 then
+                            local pct = math.min(99, math.floor((cur * 100) / total_bytes))
+                            if pct >= last_pct + 10 and cur > last_bytes then
+                                last_pct = pct
+                                last_bytes = cur
+                                pcall(Notification.notify, Notification, string.format(
+                                    self:t("Downloading: %s / %s (%d%%)"),
+                                    self.dict_mgr.formatSize(cur),
+                                    self.dict_mgr.formatSize(total_bytes),
+                                    pct
+                                ), notify_source, true)
+                            end
+                        elseif cur >= last_bytes + (2 * 1024 * 1024) then
+                            last_bytes = cur
+                            pcall(Notification.notify, Notification, string.format(
+                                self:t("Downloading: %s"),
+                                self.dict_mgr.formatSize(cur)
+                            ), notify_source, true)
+                        end
+                    end
+                    if poll_active then
+                        UIManager:scheduleIn(2.0, poll_fn)
+                    end
+                end
+                if can_notify then
+                    UIManager:scheduleIn(2.0, poll_fn)
+                end
+
+                local step1_msg = string.format(
+                    self:t('Step 1/2: Downloading "%s"...\nTap to cancel. Please keep Wi-Fi connected.'),
+                    title
+                )
+                local c1, p1 = runTrappedSubprocess(Trapper, InfoMessage, function()
+                    local ok_dl, dl_res = self.dict_mgr:downloadCuratedArchive(session)
+                    return { ok = ok_dl == true, res = dl_res }
+                end, step1_msg)
+
+                poll_active = false
+                if type(UIManager.unschedule) == "function" then
+                    pcall(UIManager.unschedule, UIManager, poll_fn)
+                end
+
+                if not c1 then
+                    finishDownload(false, "cancelled")
+                    return
+                end
+                if type(p1) ~= "table" or not p1.ok then
+                    finishDownload(false, (type(p1) == "table" and p1.res) or "download_failed")
+                    return
+                end
+
+                local step2_msg = string.format(
+                    self:t('Step 2/2: Installing "%s"...\nExtracting files, please wait.'),
+                    title
+                )
+                local c2, p2 = runTrappedSubprocess(Trapper, InfoMessage, function()
+                    local ok_i, i_res = self.dict_mgr:extractAndInstallCuratedArchive(session)
+                    return { ok = ok_i == true, res = i_res }
+                end, step2_msg)
+                if not c2 then
+                    finishDownload(false, "cancelled")
+                elseif type(p2) == "table" then
+                    finishDownload(p2.ok, p2.res)
+                else
+                    finishDownload(false, "install_failed")
+                end
+            end)
+            return
+        end
+
+        local ok, err = self.dict_mgr.downloadCatalogDict(self.reader_dictionary, item.raw)
+        if not ok then
+            if err == "downloader_unavailable" then
+                self:showInfo(self:t("KOReader downloader is unavailable in this view."), 4)
+            else
+                self:showInfo(string.format(self:t("Operation failed: %s"), tostring(err)), 4)
+            end
+        end
+    end
+
+    self:runWithNetwork(startDownload)
 end
 
 function ZhDictWindow:openCuratedDownloads(category, page)
@@ -3183,10 +3342,10 @@ end
 function ZhDictWindow:dictManagerInstalledPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
-    local chrome_h = Screen:scaleBySize(210)
+    local chrome_h = Screen:scaleBySize(250)
     local meta_px = math.max(14, sizes.banner_px - 2)
-    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 48)
-    return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
+    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 62)
+    return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
 function ZhDictWindow:dictManagerCuratedPerPage()
@@ -3194,8 +3353,8 @@ function ZhDictWindow:dictManagerCuratedPerPage()
     local screen_h = Screen:getHeight()
     local chrome_h = Screen:scaleBySize(274)
     local meta_px = math.max(13, sizes.banner_px - 2)
-    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 48)
-    return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
+    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 54)
+    return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
 function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
@@ -4041,6 +4200,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         tabs = {},
         tab_order = {},
         installed_cards = {},
+        installed_page = self.dict_mgr_page,
+        installed_total_pages = 1,
         official_cards = {},
         curated_cards = {},
         curated_filters = {},
@@ -4259,19 +4420,20 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local total_pages = math.max(1, math.ceil(#dicts / per_page))
             if self.dict_mgr_page > total_pages then self.dict_mgr_page = total_pages end
             if self.dict_mgr_page < 1 then self.dict_mgr_page = 1 end
+            state_snapshot.installed_page = self.dict_mgr_page
+            state_snapshot.installed_total_pages = total_pages
 
             local helper_text = self:t("Tap a status pill to toggle, or tap a dictionary for details.")
             if total_pages > 1 then
                 helper_text = helper_text .. string.format(" (%d / %d)", self.dict_mgr_page, total_pages)
             end
-            items[#items + 1] = TextBoxWidget:new{
+            items[#items + 1] = TextWidget:new{
                 text = helper_text,
-                face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 3)),
                 fgcolor = COLOR_TEXT_MUTED,
-                width = inner_w,
-                alignment = "left",
+                max_width = inner_w,
             }
-            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
             local start_idx = (self.dict_mgr_page - 1) * per_page + 1
             local end_idx = math.min(#dicts, start_idx + per_page - 1)
