@@ -4067,7 +4067,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             state_snapshot.curated_page = cur_page
             state_snapshot.curated_total_pages = total_pages
 
-            local helper_line = self:t("Free StarDict dictionaries · works offline after download")
+            local helper_line = self:t("Curated from KOReader catalog · More languages in KOReader Dictionary settings")
             if total_pages > 1 then
                 helper_line = helper_line .. string.format(" (%d / %d)", cur_page, total_pages)
             end
