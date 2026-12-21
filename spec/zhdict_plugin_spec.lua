@@ -3019,6 +3019,31 @@ describe("zhdict dictionary manager", function()
             assert.are.equal(2, inst_p2.installed_page)
             assert.are.equal(9 - #inst_p1.installed_cards, #inst_p2.installed_cards)
             assert.are.equal("InstalledDict-09", inst_p2.installed_cards[#inst_p2.installed_cards].dict_name)
+
+            -- Quick dictionary switch must scan disk at most once (no O(N log N) scan storm)
+            local scan_count = 0
+            win._dictionary_scan_cache = nil
+            win.dict_mgr.scan = function()
+                scan_count = scan_count + 1
+                local entries = {}
+                for i = 1, 9 do
+                    entries[i] = { name = many_installed[i], stem = "d" .. i, is_builtin = false }
+                end
+                return entries
+            end
+            win.get_options = function()
+                return { ui_lang = "zh_TW", disabled_dicts = {}, catalog_aliases = { d1 = "Alias One" } }
+            end
+            win:openDictQuickSwitch()
+            assert.are.equal(1, scan_count, "openDictQuickSwitch must cache scan results and scan at most once")
+            win:openDictQuickSwitch()
+            assert.are.equal(1, scan_count, "repeated quick switches must reuse cached scan results")
+
+            -- Rounded pill button inner width must fit strictly inside border + horizontal padding
+            local pill = win:buildChoicePill("下載", { width = 118, bordersize = 2 }, win:getFontSizes(), win:getUiFaceName(), function() end)
+            local inner_btn = pill[1]
+            assert.is_true(inner_btn.width + (pill.bordersize + pill.padding_left) * 2 <= pill.width,
+                "pill inner Button must never overflow outer rounded FrameContainer border")
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
