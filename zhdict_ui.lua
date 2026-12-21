@@ -3298,9 +3298,9 @@ end
 function ZhDictWindow:dictManagerCuratedPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
-    local chrome_h = Screen:scaleBySize(258)
+    local chrome_h = Screen:scaleBySize(274)
     local meta_px = math.max(13, sizes.banner_px - 2)
-    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 46)
+    local slot_h = Screen:scaleBySize(sizes.ui_px + meta_px + 48)
     return math.max(3, math.min(7, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
@@ -4071,14 +4071,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             if total_pages > 1 then
                 helper_line = helper_line .. string.format(" (%d / %d)", cur_page, total_pages)
             end
-            items[#items + 1] = TextBoxWidget:new{
+            items[#items + 1] = TextWidget:new{
                 text = helper_line,
-                face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 3)),
                 fgcolor = Blitbuffer.COLOR_DARK_GRAY,
-                width = inner_w,
-                alignment = "left",
+                max_width = inner_w,
             }
-            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
 
             -- Map installed names & aliases to mark already-installed catalog entries
             local installed_names = {}
@@ -4181,14 +4180,14 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         radius = 12,
                         bordersize = 1,
                         color = is_installed and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
-                        padding_top = 8,
-                        padding_bottom = 8,
+                        padding_top = 6,
+                        padding_bottom = 6,
                         padding_left = 14,
                         padding_right = 14,
                     }
                 )
                 items[#items + 1] = card
-                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
+                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(5) }
 
                 state_snapshot.curated_cards[#state_snapshot.curated_cards + 1] = {
                     name = item.name,
