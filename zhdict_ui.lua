@@ -1684,11 +1684,15 @@ function ZhDictWindow:openOfficialDictConfirm(item, opts)
     if item.license and item.license ~= "" then
         lines[#lines + 1] = string.format(self:t("%s: %s"), self:t("License"), item.license)
     end
+    local is_large_download = (tonumber(item.zip_size_bytes) or 0) >= (15 * 1024 * 1024)
     lines[#lines + 1] = ""
     if item.status == "update_available" then
         lines[#lines + 1] = self:t("Your existing dictionary is kept safely until the new version is verified.")
     else
         lines[#lines + 1] = self:t("Requires Wi-Fi to download. Works completely offline afterward.")
+    end
+    if is_large_download then
+        lines[#lines + 1] = self:t("Large file: download and verification may take 1-2 minutes depending on Wi-Fi speed.")
     end
 
     self:showConfirm{
@@ -1765,6 +1769,10 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
                 self:t('Downloading "%s"...\nTap to cancel. Please keep Wi-Fi connected.'),
                 title
             )
+        end
+        if (tonumber(item.zip_size_bytes) or 0) >= (15 * 1024 * 1024) then
+            progress_msg = progress_msg .. "\n"
+                .. self:t("Large file: download and verification may take 1-2 minutes depending on Wi-Fi speed.")
         end
 
         local ok_trap, Trapper = pcall(require, "ui/trapper")

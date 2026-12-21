@@ -2600,6 +2600,8 @@ describe("zhdict dictionary manager", function()
             local confirm_dlg = shown_widgets[#shown_widgets]
             assert.are.equal("confirmbox", confirm_dlg._kind)
             assert(confirm_dlg.text:find("CC BY-ND 3.0 TW", 1, true))
+            assert(confirm_dlg.text:find(l10n_fn("Large file: download and verification may take 1-2 minutes depending on Wi-Fi speed."), 1, true),
+                "large dictionary confirm dialog must include download wait expectation")
 
             confirm_dlg.ok_callback()
             assert.are.equal(1, #next_ticks)
