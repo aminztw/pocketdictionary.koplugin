@@ -3044,6 +3044,21 @@ describe("zhdict dictionary manager", function()
             local inner_btn = pill[1]
             assert.is_true(inner_btn.width + (pill.bordersize + pill.padding_left) * 2 <= pill.width,
                 "pill inner Button must never overflow outer rounded FrameContainer border")
+
+            -- Custom UI font validation must be cached across repeated getUiFace calls
+            local font_exists_calls = 0
+            win.fonts = {
+                fileExists = function()
+                    font_exists_calls = font_exists_calls + 1
+                    return true
+                end,
+            }
+            win.get_options = function() return { ui_font = "/fake/custom.ttf" } end
+            win._validated_font_cache = nil
+            win:getUiFace(18)
+            win:getUiFace(20)
+            win:getUiFace(24)
+            assert.are.equal(1, font_exists_calls, "custom UI font existence check must be cached across getUiFace calls")
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
@@ -3053,6 +3068,67 @@ describe("zhdict dictionary manager", function()
         if not ok then
             error(err)
         end
+    end)
+
+    it("lists local .ifo dicts without spawning sdcv --list-dicts and routes single-dict lookups to leaf subdir", function()
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local tmp = ".zhdict_perf_sdcv_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "/dict_a' '" .. tmp .. "/dict_b'")
+        local ok, err = pcall(function()
+            local fa = assert(io.open(tmp .. "/dict_a/a.ifo", "wb"))
+            fa:write("StarDict's dict ifo file\nbookname=DictA\n")
+            fa:close()
+            local fb = assert(io.open(tmp .. "/dict_b/b.ifo", "wb"))
+            fb:write("StarDict's dict ifo file\nbookname=DictB\n")
+            fb:close()
+
+            local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+            local cmdOut = function(c)
+                local p = assert(io.popen(c, "r"))
+                local o = p:read("*a")
+                p:close()
+                return o
+            end
+            local lfs_stub = {
+                attributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    end
+                    return nil
+                end,
+                dir = function(p)
+                    local h = io.popen("ls -A " .. shQuote(p) .. " 2>/dev/null", "r")
+                    local list = {}
+                    if h then for line in h:lines() do list[#list + 1] = line end h:close() end
+                    local idx = 0
+                    return function() idx = idx + 1 return list[idx] end
+                end,
+            }
+
+            local cmds = {}
+            local backend = SdcvBackend:new{
+                sdcv_bin = "sdcv",
+                data_dirs = { tmp },
+                lfs = lfs_stub,
+                json_decode = fakeJsonDecode,
+                runner = function(cmd)
+                    cmds[#cmds + 1] = cmd
+                    return '[{"dict":"DictA","word":"test","definition":"ok"}]'
+                end,
+            }
+            local list = backend:listDictionaries(true)
+            assert.are.equal(2, #list)
+            assert.are.equal(0, #cmds, "listDictionaries must not spawn sdcv --list-dicts when .ifo files are found via lfs")
+
+            local res = backend:lookupWords({ "test" }, { exact = true, enabled_dicts = { "DictA" } })
+            assert.are.equal(1, #res)
+            assert.are.equal(1, #cmds)
+            assert(cmds[1]:find("--data-dir '" .. tmp .. "/dict_a'", 1, true),
+                "single-dictionary lookup must route --data-dir directly to the dictionary's own subfolder: " .. cmds[1])
+        end)
+        os.execute("rm -rf '" .. tmp .. "'")
+        if not ok then error(err) end
     end)
 end)
 

@@ -687,6 +687,9 @@ local function scanIfos(dir, lfs_mod)
                 local content = fh:read("*a")
                 fh:close()
                 local name = content:match("\nbookname=(.-)\r?\n")
+                    or content:match("^bookname=(.-)\r?\n")
+                    or content:match("\nbookname=(.-)\r?$")
+                    or content:match("^bookname=(.-)\r?$")
                 if name and name ~= "" then
                     names[#names + 1] = SdcvBackend.decodeUnicodeEscapes(name)
                 end
@@ -698,27 +701,29 @@ end
 
 local function scanStarDictEntries(root, lfs_mod)
     local entries = {}
-    local function append(dir)
+    local function walk(dir, depth)
         local names = scanIfos(dir, lfs_mod)
         for i = 1, #names do
             entries[#entries + 1] = { name = names[i], dir = dir }
         end
-    end
-    append(root)
-    if lfs_mod and lfs_mod.dir and lfs_mod.attributes then
-        local ok_iter, iter, state = pcall(lfs_mod.dir, root)
-        if ok_iter and iter then
-            for entry in iter, state do
-                if entry ~= "." and entry ~= ".." then
-                    local full = root .. "/" .. entry
-                    local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
-                    if ok_m and mode == "directory" then
-                        append(full)
-                    end
+        if depth >= 3 or not lfs_mod or not lfs_mod.dir or not lfs_mod.attributes then
+            return
+        end
+        local ok_iter, iter, state = pcall(lfs_mod.dir, dir)
+        if not ok_iter or not iter then
+            return
+        end
+        for entry in iter, state do
+            if entry ~= "." and entry ~= ".." and entry:sub(1, 1) ~= "." then
+                local full = dir .. "/" .. entry
+                local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
+                if ok_m and mode == "directory" then
+                    walk(full, depth + 1)
                 end
             end
         end
     end
+    walk(root, 0)
     return entries
 end
 
@@ -876,6 +881,8 @@ function SdcvBackend:listDictionaries(force_refresh)
     local seen = {}
     local dict_dirs = {}
     local dict_dir_seen = {}
+    local dict_subdirs = {}
+    local dict_subdir_seen = {}
     local populated_dirs = {}
     local lfs_mod = self.lfs or loadLfs()
 
@@ -893,59 +900,76 @@ function SdcvBackend:listDictionaries(force_refresh)
                 dicts[#dicts + 1] = name
                 dict_dirs[name] = {}
                 dict_dir_seen[name] = {}
+                dict_subdirs[name] = {}
+                dict_subdir_seen[name] = {}
             end
-            if name ~= "" and dict_dir_seen[name] and not dict_dir_seen[name][entry.dir] then
-                dict_dir_seen[name][entry.dir] = true
-                dict_dirs[name][#dict_dirs[name] + 1] = entry.dir
+            if name ~= "" then
+                if not dict_dir_seen[name][entry.dir] then
+                    dict_dir_seen[name][entry.dir] = true
+                    dict_dirs[name][#dict_dirs[name] + 1] = entry.dir
+                end
+                if entry.dir ~= root and not dict_dir_seen[name][root] then
+                    dict_dir_seen[name][root] = true
+                    dict_dirs[name][#dict_dirs[name] + 1] = root
+                end
+                if not dict_subdir_seen[name][entry.dir] then
+                    dict_subdir_seen[name][entry.dir] = true
+                    dict_subdirs[name][#dict_subdirs[name] + 1] = entry.dir
+                end
             end
         end
     end
 
-    for i = 1, #dirs do
-        local dir = dirs[i]
-        local cmd = shellEscape(bin)
-            .. " --utf8-output --list-dicts --data-dir "
-            .. shellEscape(dir)
-        local out = self.runner(cmd)
-        local dir_has_dict = false
-        if type(out) == "string" and out ~= "" then
-            for raw_line in out:gmatch("[^\r\n]+") do
-                local line = raw_line:match("^%s*(.-)%s*$")
-                if line and line ~= "" and not line:find("^Dictionary's name") then
-                    local name = line:match("^(.-)%s+%d+%s*$")
-                    if name then
-                        name = SdcvBackend.decodeUnicodeEscapes(name:match("^(.-)%s*$"))
-                    end
-                    if name and name ~= "" then
-                        dir_has_dict = true
-                        if not seen[name] then
-                            seen[name] = true
-                            dicts[#dicts + 1] = name
-                            dict_dirs[name] = {}
-                            dict_dir_seen[name] = {}
+    -- Fast path: if direct .ifo scanning found dictionaries on disk, skip spawning
+    -- slow `sdcv --list-dicts` subprocesses across every data directory.
+    if #dicts == 0 then
+        for i = 1, #dirs do
+            local dir = dirs[i]
+            local cmd = shellEscape(bin)
+                .. " --utf8-output --list-dicts --data-dir "
+                .. shellEscape(dir)
+            local out = self.runner(cmd)
+            local dir_has_dict = false
+            if type(out) == "string" and out ~= "" then
+                for raw_line in out:gmatch("[^\r\n]+") do
+                    local line = raw_line:match("^%s*(.-)%s*$")
+                    if line and line ~= "" and not line:find("^Dictionary's name") then
+                        local name = line:match("^(.-)%s+%d+%s*$")
+                        if name then
+                            name = SdcvBackend.decodeUnicodeEscapes(name:match("^(.-)%s*$"))
                         end
-                        if not dict_dir_seen[name][dir] then
-                            dict_dir_seen[name][dir] = true
-                            dict_dirs[name][#dict_dirs[name] + 1] = dir
+                        if name and name ~= "" then
+                            dir_has_dict = true
+                            if not seen[name] then
+                                seen[name] = true
+                                dicts[#dicts + 1] = name
+                                dict_dirs[name] = {}
+                                dict_dir_seen[name] = {}
+                            end
+                            if not dict_dir_seen[name][dir] then
+                                dict_dir_seen[name][dir] = true
+                                dict_dirs[name][#dict_dirs[name] + 1] = dir
+                            end
                         end
                     end
                 end
             end
-        end
-        local already_populated = false
-        for j = 1, #populated_dirs do
-            if populated_dirs[j] == dir then
-                already_populated = true
-                break
+            local already_populated = false
+            for j = 1, #populated_dirs do
+                if populated_dirs[j] == dir then
+                    already_populated = true
+                    break
+                end
             end
-        end
-        if dir_has_dict and not already_populated then
-            populated_dirs[#populated_dirs + 1] = dir
+            if dir_has_dict and not already_populated then
+                populated_dirs[#populated_dirs + 1] = dir
+            end
         end
     end
 
     self.cached_dicts = dicts
     self.dict_dirs = dict_dirs
+    self.dict_subdirs = dict_subdirs
     self.populated_dirs = populated_dirs
     self:clearLookupCache()
     return dicts
@@ -1115,7 +1139,16 @@ function SdcvBackend:lookupWords(words, opts)
 
     local target_dirs = dirs
     local per_dir_dicts = nil
-    if self.dict_dirs and type(opts.enabled_dicts) == "table" and #opts.enabled_dicts > 0 then
+    if type(opts.enabled_dicts) == "table" and #opts.enabled_dicts == 1
+        and self.dict_subdirs and self.dict_subdirs[opts.enabled_dicts[1]]
+        and #self.dict_subdirs[opts.enabled_dicts[1]] == 1 then
+        -- Single-dictionary fast path: point sdcv directly at the dictionary's own
+        -- folder so it does not open/index every other installed dictionary in data/dict.
+        local only_name = opts.enabled_dicts[1]
+        local only_dir = self.dict_subdirs[only_name][1]
+        target_dirs = { only_dir }
+        per_dir_dicts = { [only_dir] = { only_name } }
+    elseif self.dict_dirs and type(opts.enabled_dicts) == "table" and #opts.enabled_dicts > 0 then
         local all_known = true
         local dir_to_dicts = {}
         local dir_dict_seen = {}
