@@ -2951,6 +2951,74 @@ describe("zhdict dictionary manager", function()
             assert.are.equal("prepare", stages_called[1])
             assert.is_true(cleanup_calls >= 1, "cancelled download must clean temporary files")
             assert.are.equal(l10n_fn("Download cancelled."), shown_widgets[#shown_widgets].text)
+
+            -- Curated (multilingual) 2-stage download with live MB/% progress + auto-rescan
+            stage_messages = {}
+            stages_called = {}
+            notifications = {}
+            scheduled_polls = {}
+            shown_widgets = {}
+            cancel_stage1 = false
+            current_file_size = 0
+            local curated_total_bytes = 20 * 1024 * 1024
+            staged_mgr.readNumberFile = function() return curated_total_bytes end
+            staged_mgr.prepareCuratedDownload = function(_, raw)
+                stages_called[#stages_called + 1] = "curated_prepare"
+                return true, { name = raw.name, archive_path = "/tmp/c.tar.gz", total_size_path = "/tmp/c.total" }
+            end
+            staged_mgr.downloadCuratedArchive = function()
+                stages_called[#stages_called + 1] = "curated_download"
+                return true, curated_total_bytes
+            end
+            staged_mgr.extractAndInstallCuratedArchive = function(_, sess)
+                stages_called[#stages_called + 1] = "curated_extract"
+                installed_dicts = { "WordNet" }
+                return true, { name = sess.name, dir = "/tmp/dict/wordnet" }
+            end
+            win:startCuratedDictDownload({
+                name = "WordNet",
+                raw = { name = "WordNet", url = "http://build.koreader.rocks/download/dict/wordnet.tar.gz" },
+            })
+            assert.are.equal(1, #next_ticks)
+            next_ticks[1]()
+            next_ticks = {}
+
+            assert.are.equal(3, #stages_called)
+            assert.are.equal("curated_prepare", stages_called[1])
+            assert.are.equal("curated_download", stages_called[2])
+            assert.are.equal("curated_extract", stages_called[3])
+            assert.are.equal(2, #stage_messages)
+            assert(stage_messages[1]:find("步驟 1/2", 1, true), "Curated Stage 1 must indicate step 1/2")
+            assert(stage_messages[2]:find("步驟 2/2", 1, true), "Curated Stage 2 must indicate step 2/2")
+            assert.are.equal(2, #notifications, "Curated Stage 1 must emit live MB/% progress toasts")
+            assert(notifications[1]:find("40%", 1, true), "8 MB / 20 MB should report 40%")
+            assert.are.equal(l10n_fn("Start searching"), shown_widgets[#shown_widgets].ok_text)
+
+            -- Installed tab pagination with many dictionaries (e.g. 9 dicts) spans 2 pages with Prev/Next footer
+            local many_installed = {}
+            for i = 1, 9 do
+                many_installed[i] = string.format("InstalledDict-%02d", i)
+            end
+            win.backend = {
+                listDictionaries = function() return many_installed end,
+                clearCache = function() end,
+                lookup = function() return {} end,
+            }
+            win:openDictionaryPicker()
+            local inst_p1 = win.last_dict_mgr_state
+            assert.are.equal("installed", inst_p1.tab)
+            assert.is_true(inst_p1.installed_total_pages >= 2, "9 installed dicts must paginate across >=2 pages")
+            assert.are.equal(1, inst_p1.installed_page)
+            assert.is_true(#inst_p1.installed_cards < 9, "page 1 must show a bounded slice of dicts")
+            local inst_footer = win.last_footer_buttons[1]
+            assert.are.equal(string.format("1 / %d", inst_p1.installed_total_pages), inst_footer[2].text)
+            assert.is_true(inst_footer[3].enabled, "Next page button must be enabled on page 1")
+
+            inst_footer[3].callback()
+            local inst_p2 = win.last_dict_mgr_state
+            assert.are.equal(2, inst_p2.installed_page)
+            assert.are.equal(9 - #inst_p1.installed_cards, #inst_p2.installed_cards)
+            assert.are.equal("InstalledDict-09", inst_p2.installed_cards[#inst_p2.installed_cards].dict_name)
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
