@@ -837,6 +837,44 @@ describe("zhdict sdcv backend", function()
         assert(plain:find("图书馆 -> 圖書館", 1, true))
         assert(plain:find("第一行\n第二行", 1, true))
     end)
+
+    it("inserts zero-width break opportunities between consecutive <ruby> elements without orphan punctuation", function()
+        assert(SdcvBackend.DEFAULT_CSS:find(".zhdict-rb", 1, true),
+            "DEFAULT_CSS must define .zhdict-rb breakable zero-width space style")
+        assert(SdcvBackend.DEFAULT_CSS:find("text-align: left;", 1, true),
+            "DEFAULT_CSS .zhdict-body must left-align so FLOW_SPACE never stretches")
+
+        local rb = '<span class="zhdict-rb"> </span>'
+        local mini_def = '<div class="moe-field"><b>解釋：</b>'
+            .. '<ruby>由<rt>ㄧㄡˊ</rt></ruby><ruby>各<rt>ㄍㄜˋ</rt></ruby><ruby>種<rt>ㄓㄨㄥˇ</rt></ruby>、'
+            .. '<ruby>色<rt>ㄙㄜˋ</rt></ruby>「<ruby>地<rt>ㄉㄧˋ</rt></ruby><ruby>圖<rt>ㄊㄨˊ</rt></ruby>」。</div>'
+        local rendered = SdcvBackend.formatEntryHtml({
+            dict = "教育部國語小字典",
+            word = "圖",
+            definition = mini_def,
+        }, "圖", 1, 1)
+
+        assert(rendered:find("</ruby>" .. rb .. "<ruby>各", 1, true),
+            "adjacent <ruby> units must have a break opportunity between them")
+        assert(rendered:find("</ruby>" .. rb .. "<ruby>種", 1, true),
+            "adjacent <ruby> units must have a break opportunity between them")
+        assert(rendered:find("、" .. rb .. "<ruby>色", 1, true),
+            "break opportunity must appear after enumeration comma before <ruby>")
+        assert(rendered:find("</ruby>" .. rb .. "「", 1, true),
+            "break opportunity must appear before opening corner bracket")
+        assert.is_nil(rendered:find("</ruby>" .. rb .. "、", 1, true),
+            "must NOT break before enumeration comma")
+        assert.is_nil(rendered:find("</ruby>" .. rb .. "。", 1, true),
+            "must NOT break before full stop")
+
+        local plain_html = SdcvBackend.formatEntryHtml({
+            dict = "萌典",
+            word = "圖書館",
+            definition = "<div>一般釋義，沒有注音。</div>",
+        }, "圖書館", 1, 1)
+        assert.is_nil(plain_html:find("zhdict-rb", 1, true),
+            "non-ruby definitions must remain untouched")
+    end)
 end)
 
 describe("zhdict fonts", function()

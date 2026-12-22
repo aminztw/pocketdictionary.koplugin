@@ -10,7 +10,8 @@ SdcvBackend.DEFAULT_CSS = table.concat({
     "h2 { font-size: 1.55em; line-height: 1.25; letter-spacing: 0.03em; margin: 0 0 0.25em 0; padding: 0; font-weight: bold; }",
     ".zhdict-note { display: inline-block; font-size: 0.82em; color: #222222; border: 1px solid #888888; border-radius: 4px; padding: 0.08em 0.45em; margin: 0 0 0.4em 0; }",
     ".zhdict-meta { font-size: 0.80em; color: #444444; border-bottom: 1.5px solid #222222; padding-bottom: 0.45em; margin-bottom: 0.85em; letter-spacing: 0.02em; }",
-    ".zhdict-body { margin-top: 0.2em; }",
+    ".zhdict-body { margin-top: 0.2em; text-align: left; }",
+    ".zhdict-rb { font-size: 0; white-space: pre-wrap; }",
     "p { margin: 0.48em 0; }",
     "ol, ul { margin: 0.45em 0; padding-left: 1.35em; }",
     "li { margin: 0.32em 0; }",
@@ -575,9 +576,42 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
         body_html = SdcvBackend.escapeHtml(def):gsub("\r\n", "\n"):gsub("\n", "<br/>")
     end
     body_html = SdcvBackend.linkifyHtml(body_html)
+    body_html = SdcvBackend.insertRubyBreakOpportunities(body_html)
     parts[#parts + 1] = '<div class="zhdict-body">' .. body_html .. "</div>"
 
     return table.concat(parts, "\n")
+end
+
+local RB_SEP = '<span class="zhdict-rb"> </span>'
+local RUBY_OPEN_BRACKETS = { "「", "『", "（", "(", "《", "〈", "【" }
+local RUBY_BREAK_AFTER_PUNCT = { "、", "，", "。", "；", "：", "！", "？", "」", "』", "）", ")" }
+
+local function escapeLuaPattern(s)
+    return (s:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
+end
+
+function SdcvBackend.insertRubyBreakOpportunities(html)
+    if type(html) ~= "string" or not html:find("<ruby", 1, true) then
+        return html
+    end
+    local s = html
+    -- 1) Allow line break between adjacent <ruby> units (koreader-base's
+    --    ruby-support.patch emits FLOW_RUBY without add_flow_sbreak).
+    s = s:gsub("</ruby><ruby", "</ruby>" .. RB_SEP .. "<ruby")
+    -- 2) Allow line break after </ruby> before opening quotes/brackets.
+    for i = 1, #RUBY_OPEN_BRACKETS do
+        local op = RUBY_OPEN_BRACKETS[i]
+        s = s:gsub("</ruby>" .. escapeLuaPattern(op), "</ruby>" .. RB_SEP .. op)
+    end
+    -- 3) Allow line break after pause/closing punctuation before <ruby>
+    --    (never before closing punctuation, preserving Chinese kinsoku).
+    for i = 1, #RUBY_BREAK_AFTER_PUNCT do
+        local punct = RUBY_BREAK_AFTER_PUNCT[i]
+        s = s:gsub(escapeLuaPattern(punct) .. "<ruby", punct .. RB_SEP .. "<ruby")
+    end
+    -- 4) Allow line break between </ruby> and a following ASCII letter/digit.
+    s = s:gsub("</ruby>([%w])", "</ruby>" .. RB_SEP .. "%1")
+    return s
 end
 
 function SdcvBackend.formatEntryPlainText(entry, original_query, index, total)
