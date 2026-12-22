@@ -841,6 +841,8 @@ describe("zhdict sdcv backend", function()
     it("inserts zero-width break opportunities between consecutive <ruby> elements without orphan punctuation", function()
         assert(SdcvBackend.DEFAULT_CSS:find(".zhdict-rb", 1, true),
             "DEFAULT_CSS must define .zhdict-rb breakable zero-width space style")
+        assert(SdcvBackend.DEFAULT_CSS:find("rt { font-size: 0.40em; }", 1, true),
+            "DEFAULT_CSS must tighten <rt> Bopomofo size so ruby units stay compact")
         assert(SdcvBackend.DEFAULT_CSS:find("text-align: left;", 1, true),
             "DEFAULT_CSS .zhdict-body must left-align so FLOW_SPACE never stretches")
 
