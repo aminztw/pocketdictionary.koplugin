@@ -164,6 +164,13 @@ local function makeCard(inner_widget, width, opts)
     }
 end
 
+local function makeButtonTransparent(btn)
+    if type(btn) == "table" and type(btn.frame) == "table" then
+        btn.frame.background = nil
+    end
+    return btn
+end
+
 local TappableBox = InputContainer:extend{}
 
 function TappableBox:init()
@@ -726,7 +733,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
 
     local inner
     if input_widget then
-        local search_btn = Button:new{
+        local search_btn = makeButtonTransparent(Button:new{
             icon = "appbar.search",
             icon_width = icon_sz,
             icon_height = icon_sz,
@@ -739,13 +746,13 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
             callback = function()
                 self:submitInlineSearch()
             end,
-        }
+        })
         local items = {
             align = "center",
             input_widget,
         }
         if show_clear then
-            items[#items + 1] = Button:new{
+            items[#items + 1] = makeButtonTransparent(Button:new{
                 text = "×",
                 width = clear_btn_w,
                 max_width = clear_btn_w,
@@ -759,7 +766,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
                 callback = function()
                     self:focusInlineSearch(true)
                 end,
-            }
+            })
         end
         items[#items + 1] = search_btn
         inner = HorizontalGroup:new(items)
@@ -767,7 +774,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
             local open_search = function()
                 self:openSearchInput(initial_text or "")
             end
-            inner = Button:new{
+            inner = makeButtonTransparent(Button:new{
                 text = (initial_text ~= "" and initial_text) or self:t("Tap to search"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
@@ -777,7 +784,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
                 padding_v = Screen:scaleBySize(8),
                 padding_h = Screen:scaleBySize(8),
                 callback = open_search,
-            }
+            })
         end
     else
         local search_text = (initial_text and initial_text ~= "")
@@ -786,7 +793,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
         local function open_search()
             self:openSearchInput(initial_text or "")
         end
-        local search_icon_btn = Button:new{
+        local search_icon_btn = makeButtonTransparent(Button:new{
             icon = "appbar.search",
             icon_width = icon_sz,
             icon_height = icon_sz,
@@ -796,9 +803,9 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
             padding_h = btn_pad_h,
             show_parent = self,
             callback = open_search,
-        }
+        })
         local text_btn_w = math.max(1, inner_budget - btn_total_w)
-        local search_text_btn = Button:new{
+        local search_text_btn = makeButtonTransparent(Button:new{
             text = search_text,
             align = "left",
             width = text_btn_w,
@@ -811,7 +818,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
             padding_h = Screen:scaleBySize(4),
             show_parent = self,
             callback = open_search,
-        }
+        })
         inner = HorizontalGroup:new{
             align = "center",
             search_icon_btn,
@@ -2954,7 +2961,7 @@ function ZhDictWindow:buildTagChips(words, max_w, sizes, ui_face_name)
             padding_left = chip_pad_h,
             padding_right = chip_pad_h,
             margin = 0,
-            chip_btn,
+            makeButtonTransparent(chip_btn),
         }
         local sz = chip_frame.getSize and chip_frame:getSize() or nil
         local cw = (type(sz) == "table" and tonumber(sz.w)) or Screen:scaleBySize(90)
@@ -3077,15 +3084,18 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
         local cta_w = math.max(Screen:scaleBySize(220), math.floor(inner_w * 0.88))
         local cta_icon_w = Screen:scaleBySize(22)
         local cta_gap = Screen:scaleBySize(10)
-        local cta_text_w = math.max(1, cta_w - Screen:scaleBySize(32) - cta_icon_w - cta_gap)
-        local primary_btn = Button:new{
+        local cta_border = Screen:scaleBySize(2)
+        local cta_pad_h = Screen:scaleBySize(8)
+        local cta_inner_w = math.max(80, cta_w - (cta_border + cta_pad_h) * 2)
+        local cta_text_w = math.max(1, cta_inner_w - Screen:scaleBySize(16) - cta_icon_w - cta_gap)
+        local primary_btn = makeButtonTransparent(Button:new{
             text = primary_is_official
                 and self:t("Download official Chinese dictionaries")
                 or self:t("Browse dictionaries"),
             text_font_face = ui_face_name,
             text_font_size = sizes.ui_px,
             text_font_bold = true,
-            width = cta_w - Screen:scaleBySize(16),
+            width = cta_inner_w,
             max_width = cta_text_w,
             bordersize = 0,
             padding_v = Screen:scaleBySize(12),
@@ -3099,7 +3109,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                     self:openCuratedDownloads(self:defaultCuratedCategory(), 1)
                 end
             end,
-        }
+        })
         if primary_btn.label_container and primary_btn.label_widget then
             local ok_ic, dl_icon = pcall(function()
                 return IconWidget:new{
@@ -3119,14 +3129,15 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             end
         end
         local primary_card = FrameContainer:new{
+            width = cta_w,
             radius = Screen:scaleBySize(16),
-            bordersize = Screen:scaleBySize(2),
+            bordersize = cta_border,
             color = Blitbuffer.COLOR_BLACK,
             background = Blitbuffer.COLOR_WHITE,
             padding_top = Screen:scaleBySize(4),
             padding_bottom = Screen:scaleBySize(4),
-            padding_left = Screen:scaleBySize(8),
-            padding_right = Screen:scaleBySize(8),
+            padding_left = cta_pad_h,
+            padding_right = cta_pad_h,
             margin = 0,
             primary_btn,
         }
@@ -3164,7 +3175,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             padding_left = Screen:scaleBySize(12),
             padding_right = Screen:scaleBySize(12),
             margin = 0,
-            Button:new{
+            makeButtonTransparent(Button:new{
                 text = secondary_dl_label,
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
@@ -3175,7 +3186,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 margin = 0,
                 show_parent = self,
                 callback = secondary_dl_cb,
-            },
+            }),
         }
         local guide_pill_btn = FrameContainer:new{
             radius = Screen:scaleBySize(18),
@@ -3187,7 +3198,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             padding_left = Screen:scaleBySize(12),
             padding_right = Screen:scaleBySize(12),
             margin = 0,
-            Button:new{
+            makeButtonTransparent(Button:new{
                 text = self:t("Import guide"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
@@ -3200,7 +3211,7 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 callback = function()
                     self:openDictGuide()
                 end,
-            },
+            }),
         }
         items[#items + 1] = CenterContainer:new{
             dimen = Geom:new{ w = inner_w, h = Screen:scaleBySize(48) },
@@ -3236,12 +3247,12 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
             bordersize = Screen:scaleBySize(1),
             color = Blitbuffer.COLOR_GRAY,
             background = Blitbuffer.COLOR_WHITE,
-            padding_top = Screen:scaleBySize(1),
-            padding_bottom = Screen:scaleBySize(1),
-            padding_left = Screen:scaleBySize(6),
-            padding_right = Screen:scaleBySize(6),
+            padding_top = Screen:scaleBySize(2),
+            padding_bottom = Screen:scaleBySize(2),
+            padding_left = Screen:scaleBySize(8),
+            padding_right = Screen:scaleBySize(8),
             margin = 0,
-            Button:new{
+            makeButtonTransparent(Button:new{
                 text = string.format(self:t("%s: %s"), self:t("Current"), self:activeDictLabel()) .. " ▾",
                 text_font_face = ui_face_name,
                 text_font_size = sizes.banner_px,
@@ -3254,8 +3265,9 @@ function ZhDictWindow:buildHomeBody(content_w, body_h)
                 callback = function()
                     self:openDictQuickSwitch()
                 end,
-            },
+            }),
         }
+        self.last_dict_switch_widget = dict_switch
         items[#items + 1] = dict_switch
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(20) }
 
@@ -3477,7 +3489,7 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
         if i > 1 then
             seg_children[#seg_children + 1] = HorizontalSpan:new{ width = tab_gap }
         end
-        local btn = Button:new{
+        local btn = makeButtonTransparent(Button:new{
             text = display,
             text_font_face = ui_face_name,
             text_font_size = tab_fs,
@@ -3492,7 +3504,7 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
             background = bg,
             show_parent = self,
             callback = spec.callback,
-        }
+        })
         seg_children[#seg_children + 1] = FrameContainer:new{
             width = tab_w,
             radius = inner_radius,
@@ -3525,7 +3537,7 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
     local outer_r = Screen:scaleBySize(opts_pill.radius or 14)
     local inner_r = math.max(0, outer_r - border_px - pad_v)
     local inner_btn_w = math.max(20, pill_w - (border_px + pad_h) * 2)
-    local btn = Button:new{
+    local btn = makeButtonTransparent(Button:new{
         text = text,
         enabled = opts_pill.enabled ~= false,
         text_font_face = ui_face_name,
@@ -3541,7 +3553,7 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
         background = bg,
         show_parent = self,
         callback = cb,
-    }
+    })
     return FrameContainer:new{
         width = pill_w,
         radius = outer_r,
@@ -4403,23 +4415,26 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         if #dicts == 0 then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
             local cta_w = math.max(Screen:scaleBySize(200), math.floor(card_inner_w * 0.88))
+            local cta_border = Screen:scaleBySize(2)
+            local cta_pad_h = Screen:scaleBySize(8)
+            local cta_inner_w = math.max(80, cta_w - (cta_border + cta_pad_h) * 2)
             local primary_is_official = is_zh and can_official
-            local cta_btn = Button:new{
+            local cta_btn = makeButtonTransparent(Button:new{
                 text = primary_is_official
                     and self:t("Download official Chinese dictionaries")
                     or self:t("Browse dictionaries"),
                 text_font_face = ui_face_name,
                 text_font_size = sizes.ui_px,
                 text_font_bold = true,
-                width = cta_w - Screen:scaleBySize(16),
-                max_width = math.max(60, cta_w - Screen:scaleBySize(48)),
+                width = cta_inner_w,
+                max_width = math.max(60, cta_inner_w - Screen:scaleBySize(32)),
                 bordersize = 0,
                 padding_v = Screen:scaleBySize(12),
                 padding_h = Screen:scaleBySize(8),
                 margin = 0,
                 show_parent = self,
                 callback = primary_dl_cb,
-            }
+            })
             if cta_btn.label_container and cta_btn.label_widget then
                 local ok_ic, dl_icon = pcall(function()
                     return IconWidget:new{
@@ -4439,14 +4454,15 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 end
             end
             local cta_card = FrameContainer:new{
+                width = cta_w,
                 radius = Screen:scaleBySize(14),
-                bordersize = Screen:scaleBySize(2),
+                bordersize = cta_border,
                 color = Blitbuffer.COLOR_BLACK,
                 background = Blitbuffer.COLOR_WHITE,
                 padding_top = Screen:scaleBySize(3),
                 padding_bottom = Screen:scaleBySize(3),
-                padding_left = Screen:scaleBySize(8),
-                padding_right = Screen:scaleBySize(8),
+                padding_left = cta_pad_h,
+                padding_right = cta_pad_h,
                 margin = 0,
                 cta_btn,
             }
@@ -4562,7 +4578,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     bordersize = 0,
                     padding = 0,
                     margin = 0,
-                    background = Blitbuffer.COLOR_WHITE,
+                    background = nil,
                     VerticalGroup:new{
                         align = "left",
                         TextWidget:new{
@@ -4636,19 +4652,22 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             end
 
             if self.dict_mgr_page == total_pages and (end_idx - start_idx + 1) < per_page then
-                local add_btn = Button:new{
+                local add_border = Screen:scaleBySize(1)
+                local add_pad_h = Screen:scaleBySize(10)
+                local add_inner_w = math.max(80, inner_w - (add_border + add_pad_h) * 2)
+                local add_btn = makeButtonTransparent(Button:new{
                     text = self:t("Download more dictionaries"),
                     text_font_face = ui_face_name,
                     text_font_size = math.min(sizes.ui_px, 20),
-                    width = inner_w - Screen:scaleBySize(24),
-                    max_width = math.max(80, inner_w - Screen:scaleBySize(56)),
+                    width = add_inner_w,
+                    max_width = math.max(80, add_inner_w - Screen:scaleBySize(32)),
                     bordersize = 0,
                     padding_v = Screen:scaleBySize(10),
                     padding_h = Screen:scaleBySize(8),
                     margin = 0,
                     show_parent = self,
                     callback = primary_dl_cb,
-                }
+                })
                 if add_btn.label_container and add_btn.label_widget then
                     local ok_ic, add_icon = pcall(function()
                         return IconWidget:new{
@@ -5015,7 +5034,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         bordersize = 0,
                         padding = 0,
                         margin = 0,
-                        background = Blitbuffer.COLOR_WHITE,
+                        background = nil,
                         VerticalGroup:new{
                             align = "left",
                             TextWidget:new{
@@ -5169,7 +5188,7 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
     local outer_pad = Screen:scaleBySize(10)
     local card_w = math.max(100, content_w - outer_pad * 2)
     local card_border = Screen:scaleBySize(1)
-    local table_w = math.max(80, card_w - card_border * 2)
+    local table_w = math.max(80, card_w - (card_border + Screen:scaleBySize(4)) * 2)
     local start_idx = (self.dict_page - 1) * per_page + 1
     local end_idx = math.min(#entries, start_idx + per_page - 1)
     local rows = {}
@@ -5224,7 +5243,15 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
         padding_right = outer_pad,
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
-        makeCard(table_widget, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
+        makeCard(table_widget, card_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 8,
+            padding_bottom = 8,
+            padding_left = 4,
+            padding_right = 4,
+        }),
     }
     return FrameContainer:new{
         width = content_w,
@@ -5262,24 +5289,30 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
             width = inner_w,
             alignment = "center",
         }
-        local home_btn = makeCard(Button:new{
+        local home_btn_w = math.min(inner_w, Screen:scaleBySize(220))
+        local home_btn_inner_w = math.max(60, home_btn_w - (Screen:scaleBySize(1) + Screen:scaleBySize(4)) * 2)
+        local home_btn = makeCard(makeButtonTransparent(Button:new{
             text = self:t("Go to Home"),
             text_font_face = self:getUiFaceName(),
             text_font_size = sizes.ui_px,
+            width = home_btn_inner_w,
             bordersize = 0,
-            padding_v = Screen:scaleBySize(8),
-            padding_h = Screen:scaleBySize(18),
+            padding_v = Screen:scaleBySize(6),
+            padding_h = Screen:scaleBySize(14),
             margin = 0,
             show_parent = self,
             callback = function()
                 self.view_mode = "home"
                 self:rebuildUI()
             end,
-        }, math.min(inner_w, Screen:scaleBySize(220)), {
+        }), home_btn_w, {
             radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_DARK_GRAY,
-            padding = 0,
+            padding_top = 2,
+            padding_bottom = 2,
+            padding_left = 4,
+            padding_right = 4,
         })
         local card_content = VerticalGroup:new{
             align = "center",
@@ -5317,7 +5350,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
     local outer_pad = Screen:scaleBySize(10)
     local card_w = math.max(100, content_w - outer_pad * 2)
     local card_border = Screen:scaleBySize(1)
-    local table_w = math.max(80, card_w - card_border * 2)
+    local table_w = math.max(80, card_w - (card_border + Screen:scaleBySize(4)) * 2)
     local start_idx = (cur_page - 1) * per_page + 1
     local end_idx = math.min(#items, start_idx + per_page - 1)
     local rows = {}
@@ -5355,7 +5388,15 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         padding_right = outer_pad,
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
-        makeCard(table_widget, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 0 }),
+        makeCard(table_widget, card_w, {
+            radius = 12,
+            bordersize = 1,
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 8,
+            padding_bottom = 8,
+            padding_left = 4,
+            padding_right = 4,
+        }),
     }
     return FrameContainer:new{
         width = content_w,
@@ -5923,27 +5964,34 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
     local right_w = 0
     local action_icons = {}
 
+    local action_border = Screen:scaleBySize(1)
+    local action_pad = Screen:scaleBySize(2)
+    local icon_inner_w = math.max(16, icon_btn_w - (action_border + action_pad) * 2)
+
     if self.view_mode == "result" then
         if self.nav_stack and #self.nav_stack > 0 then
-            local back_btn = Button:new{
+            local back_btn = makeButtonTransparent(Button:new{
                 icon = "chevron.left",
                 icon_width = icon_sz,
                 icon_height = icon_sz,
-                width = icon_btn_w - Screen:scaleBySize(4),
+                width = icon_inner_w,
                 bordersize = 0,
                 margin = 0,
-                padding_v = Screen:scaleBySize(10),
+                padding_v = Screen:scaleBySize(8),
                 padding_h = 0,
                 show_parent = self,
                 callback = function()
                     self:goBackWord()
                 end,
-            }
+            })
             right_widgets[#right_widgets + 1] = makeCard(back_btn, icon_btn_w, {
                 radius = 12,
                 bordersize = 1,
                 color = Blitbuffer.COLOR_DARK_GRAY,
-                padding = 0,
+                padding_top = 2,
+                padding_bottom = 2,
+                padding_left = 2,
+                padding_right = 2,
             })
             right_w = right_w + gap + icon_btn_w
             action_icons[#action_icons + 1] = "chevron.left"
@@ -5951,14 +5999,14 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
         if self.favorites and self.current_query then
             local saved = self.favorites:contains(self.current_query)
             local star_icon = saved and "star.full" or "star.white"
-            local fav_btn = Button:new{
+            local fav_btn = makeButtonTransparent(Button:new{
                 icon = star_icon,
                 icon_width = icon_sz,
                 icon_height = icon_sz,
-                width = icon_btn_w - Screen:scaleBySize(4),
+                width = icon_inner_w,
                 bordersize = 0,
                 margin = 0,
-                padding_v = Screen:scaleBySize(10),
+                padding_v = Screen:scaleBySize(8),
                 padding_h = 0,
                 show_parent = self,
                 callback = function()
@@ -5970,12 +6018,15 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
                     self.view_mode = "favorites"
                     self:rebuildUI()
                 end,
-            }
+            })
             right_widgets[#right_widgets + 1] = makeCard(fav_btn, icon_btn_w, {
                 radius = 12,
                 bordersize = 1,
                 color = saved and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
-                padding = 0,
+                padding_top = 2,
+                padding_bottom = 2,
+                padding_left = 2,
+                padding_right = 2,
             })
             right_w = right_w + gap + icon_btn_w
             action_icons[#action_icons + 1] = star_icon
@@ -5999,27 +6050,31 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
             pill_target = "history"
         end
         local pill_w = math.min(math.floor(row_w * 0.34), Screen:scaleBySize(180))
-        local pill_btn = Button:new{
+        local pill_inner_w = math.max(40, pill_w - (action_border + action_pad) * 2)
+        local pill_btn = makeButtonTransparent(Button:new{
             text = pill_label,
-            width = pill_w - Screen:scaleBySize(4),
-            max_width = pill_w - Screen:scaleBySize(12),
+            width = pill_inner_w,
+            max_width = math.max(24, pill_inner_w - Screen:scaleBySize(8)),
             text_font_face = ui_face_name,
             text_font_size = math.min(sizes.ui_px, 20),
             bordersize = 0,
             margin = 0,
-            padding_v = Screen:scaleBySize(10),
+            padding_v = Screen:scaleBySize(8),
             padding_h = Screen:scaleBySize(4),
             show_parent = self,
             callback = function()
                 self.view_mode = pill_target
                 self:rebuildUI()
             end,
-        }
+        })
         right_widgets[#right_widgets + 1] = makeCard(pill_btn, pill_w, {
             radius = 12,
             bordersize = 1,
             color = Blitbuffer.COLOR_DARK_GRAY,
-            padding = 0,
+            padding_top = 2,
+            padding_bottom = 2,
+            padding_left = 2,
+            padding_right = 2,
         })
         right_w = right_w + gap + pill_w
     end
@@ -6028,6 +6083,7 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
     self.last_top_row_width = row_w
     self.last_search_bar_width = search_w
     self.last_top_action_icons = action_icons
+    self.last_top_action_cards = right_widgets
 
     local search_card = self:buildInlineSearchPill(search_w, sizes, ui_face_name, self.current_query or "", 18)
 

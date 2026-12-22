@@ -259,7 +259,16 @@ package.preload["ui/widget/horizontalspan"] = function()
     return makeWidgetClass()
 end
 package.preload["ui/widget/button"] = function()
-    return makeWidgetClass()
+    local Button = makeWidgetClass()
+    function Button:init()
+        -- Mirror real KOReader Button:init(): opaque white internal FrameContainer
+        -- unless explicitly cleared via makeButtonTransparent().
+        self.frame = {
+            background = self.background or 255,
+            radius = self.radius,
+        }
+    end
+    return Button
 end
 package.preload["ui/widget/iconwidget"] = function()
     local IconWidget = makeWidgetClass()
@@ -3099,6 +3108,44 @@ describe("zhdict dictionary manager", function()
                 win:catalogAliasFor("English-Chinese FreeDict Dictionary", scanned_mixed))
             assert.are.equal("GNU Collaborative International Dictionary of English",
                 win:catalogAliasFor("gcide_raw", scanned_mixed))
+
+            -- Rounded border integrity: inner buttons inside rounded FrameContainers must clear
+            -- their opaque white background and keep non-zero padding so corners are never chopped.
+            assert.is_nil(inner_btn.frame.background,
+                "buildChoicePill inner Button must clear opaque frame.background")
+
+            win.backend = {
+                listDictionaries = function() return { "Sample" } end,
+                clearCache = function() end,
+                lookup = function() return {} end,
+            }
+            win.view_mode = "home"
+            win:buildHomeBody(1072, 1200)
+            assert(win.last_dict_switch_widget ~= nil)
+            assert.is_nil(win.last_dict_switch_widget[1].frame.background,
+                "Home dict_switch inner Button must clear opaque frame.background")
+
+            win.view_mode = "result"
+            win.current_query = "圖書館"
+            win.nav_stack = { { current_query = "前詞" } }
+            win.favorites = { contains = function() return false end, list = function() return {} end }
+            win:buildTopSearchBar(1072, win:getFontSizes(), win:getUiFaceName())
+            assert.are.equal(2, #win.last_top_action_cards, "result top bar should expose back and star cards")
+            for i = 1, #win.last_top_action_cards do
+                local card = win.last_top_action_cards[i]
+                local btn = card[1]
+                assert.is_nil(btn.frame.background, "top action card Button must clear opaque frame.background")
+                assert.is_true((card.padding_left or 0) > 0 and (card.padding_top or 0) > 0,
+                    "top action card must keep positive padding inside rounded border")
+                assert.is_true(btn.width + (card.bordersize + card.padding_left) * 2 <= card.width,
+                    "top action Button must fit strictly inside rounded card border + padding")
+            end
+
+            local ui_fh = assert(io.open("zhdict_ui.lua", "rb"))
+            local ui_src = ui_fh:read("*a")
+            ui_fh:close()
+            assert.is_nil(ui_src:match("makeCard%([^)]*padding%s*=%s*0%s*[,}]"),
+                "no makeCard wrapping a Button or ButtonTable should use padding = 0")
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
