@@ -6,12 +6,13 @@ local DEFAULT_LOOKUP_CACHE_SIZE = 24
 
 SdcvBackend.DEFAULT_CSS = table.concat({
     "@page { margin: 0; }",
-    "body { color: #000000; background: #ffffff; line-height: 1.62; margin: 0; padding: 0.4em 0.55em 0.8em 0.55em; }",
+    "body { color: #000000; background: #ffffff; line-height: 1.62; margin: 0; padding: 0.4em 0.15em 0.8em 0.55em; }",
     "h2 { font-size: 1.55em; line-height: 1.25; letter-spacing: 0.03em; margin: 0 0 0.25em 0; padding: 0; font-weight: bold; }",
     ".zhdict-note { display: inline-block; font-size: 0.82em; color: #222222; border: 1px solid #888888; border-radius: 4px; padding: 0.08em 0.45em; margin: 0 0 0.4em 0; }",
     ".zhdict-meta { font-size: 0.80em; color: #444444; border-bottom: 1.5px solid #222222; padding-bottom: 0.45em; margin-bottom: 0.85em; letter-spacing: 0.02em; }",
     ".zhdict-body { margin-top: 0.2em; text-align: left; }",
     ".zhdict-rb { font-size: 0; white-space: pre-wrap; }",
+    "rt { font-size: 0.40em; }",
     "p { margin: 0.48em 0; }",
     "ol, ul { margin: 0.45em 0; padding-left: 1.35em; }",
     "li { margin: 0.32em 0; }",
