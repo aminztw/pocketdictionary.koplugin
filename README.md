@@ -98,7 +98,7 @@
 
 ## 適用裝置
 
-適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中縱書分支 [koreader-tategumi](https://github.com/aminztw/koreader-tategumi)，並已涵蓋 Kindle、Kobo 與 Android 的常見安裝位置。
+適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中直排版 [KOReader-TW](https://github.com/aminztw/koreader-tw)（已內建本外掛），並已涵蓋 Kindle、Kobo 與 Android 的常見安裝位置。
 
 > 需要繁體中文離線注音輸入？可搭配 [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin)。
 

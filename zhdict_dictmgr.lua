@@ -2107,11 +2107,9 @@ local function normalizeCuratedEntryPath(raw_path)
     end
     local clean_parts = {}
     for seg in raw_path:gmatch("[^/]+") do
-        if seg == "." then
-            -- ignore benign "./" prefix in tar archives
-        elseif seg == ".." or seg == "" then
+        if seg == ".." or seg == "" then
             return nil, "unsafe_archive_path"
-        else
+        elseif seg ~= "." then
             clean_parts[#clean_parts + 1] = seg
         end
     end
@@ -2175,8 +2173,7 @@ function DictMgr:prepareCuratedDownload(raw_entry)
     }
 end
 
-function DictMgr:downloadCuratedArchive(session, opts)
-    opts = opts or {}
+function DictMgr:downloadCuratedArchive(session, _opts)
     if type(session) ~= "table" or type(session.archive_path) ~= "string" or type(session.url) ~= "string" then
         return false, "invalid_session"
     end

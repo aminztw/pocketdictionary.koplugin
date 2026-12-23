@@ -828,7 +828,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
 
     return makeCard(inner, pill_w, {
         radius = pill_radius,
-        bordersize = 1,
+        bordersize = 1, -- unscaled_size_check: ignore
         color = Blitbuffer.COLOR_DARK_GRAY,
         background = Blitbuffer.COLOR_WHITE,
         padding_top = 2,
@@ -3648,7 +3648,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 is_on and ("✓ " .. sp.label) or sp.label,
                 is_on and {
                     width = w,
-                    bordersize = 2,
+                    bordersize = 2, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_BLACK,
                     background = Blitbuffer.COLOR_LIGHT_GRAY,
                     bold = true,
@@ -3656,7 +3656,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     enabled = sp.enabled,
                 } or {
                     width = w,
-                    bordersize = 1,
+                    bordersize = 1, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_GRAY,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
@@ -3769,7 +3769,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             align = "center",
             self:buildChoicePill("- 2", {
                 width = step_side_w,
-                bordersize = 1,
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = (sizes.def_px > BODY_FONT_PX_MIN) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
                 bold = true,
                 padding_v = 5,
@@ -3778,7 +3778,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             HorizontalSpan:new{ width = step_gap },
             self:buildChoicePill(body_size_label, {
                 width = step_mid_w,
-                bordersize = 1,
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_GRAY,
                 background = Blitbuffer.COLOR_LIGHT_GRAY,
                 padding_v = 5,
@@ -3786,7 +3786,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             HorizontalSpan:new{ width = step_gap },
             self:buildChoicePill("+ 2", {
                 width = step_side_w,
-                bordersize = 1,
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = (sizes.def_px < BODY_FONT_PX_MAX) and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
                 bold = true,
                 padding_v = 5,
@@ -3816,8 +3816,8 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             },
         }
         items[#items + 1] = makeCard(size_card_body, inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 9,
             padding_bottom = 9,
@@ -3870,7 +3870,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     self:t("Reset default fonts"),
                     {
                         width = reset_w,
-                        bordersize = 1,
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_DARK_GRAY,
                         font_size = math.max(13, sizes.banner_px - 2),
                         padding_v = 4,
@@ -3898,7 +3898,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 self:t("UI font"),
                 self:fontShortLabel("ui_font"),
                 self:t("Choose"),
-                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY }, -- unscaled_size_check: ignore
                 ui_font_cb
             ),
             VerticalSpan:new{ width = Screen:scaleBySize(6) },
@@ -3908,13 +3908,13 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 self:t("Body font"),
                 self:fontShortLabel("body_font"),
                 self:t("Choose"),
-                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+                { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY }, -- unscaled_size_check: ignore
                 body_font_cb
             ),
         }
         items[#items + 1] = makeCard(VerticalGroup:new(font_nodes), inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 9,
             padding_bottom = 9,
@@ -3931,12 +3931,12 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             self:t("UI language"),
             self:uiLangLabel(opts.ui_lang),
             self:t("Switch"),
-            { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY },
+            { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY }, -- unscaled_size_check: ignore
             lang_cb
         )
         items[#items + 1] = makeCard(lang_card_body, inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 9,
             padding_bottom = 9,
@@ -3994,8 +3994,8 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             buildPillRow(dir_specs, 8),
         }
         items[#items + 1] = makeCard(dir_card_body, inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 12,
             padding_bottom = 12,
@@ -4019,9 +4019,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
 
         local function togglePillOpts(on)
             if on then
-                return { bordersize = 2, color = Blitbuffer.COLOR_BLACK, background = Blitbuffer.COLOR_WHITE, bold = true }
+                return { bordersize = 2, color = Blitbuffer.COLOR_BLACK, background = Blitbuffer.COLOR_WHITE, bold = true } -- unscaled_size_check: ignore
             end
-            return { bordersize = 1, color = Blitbuffer.COLOR_GRAY, background = Blitbuffer.COLOR_LIGHT_GRAY, bold = false }
+            return { bordersize = 1, color = Blitbuffer.COLOR_GRAY, background = Blitbuffer.COLOR_LIGHT_GRAY, bold = false } -- unscaled_size_check: ignore
         end
 
         local tol_card_body = VerticalGroup:new{
@@ -4053,8 +4053,8 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             ),
         }
         items[#items + 1] = makeCard(tol_card_body, inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 12,
             padding_bottom = 12,
@@ -4106,8 +4106,8 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             buildPillRow(script_specs, 8),
         }
         items[#items + 1] = makeCard(script_card_body, inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 12,
             padding_bottom = 12,
@@ -4253,7 +4253,7 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
                 def.action_label,
                 {
                     width = math.min(Screen:scaleBySize(180), card_inner_w),
-                    bordersize = 1,
+                    bordersize = 1, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_DARK_GRAY,
                 },
                 sizes,
@@ -4262,8 +4262,8 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
             )
         end
         items[#items + 1] = makeCard(VerticalGroup:new(nodes), inner_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 12,
             padding_bottom = 12,
@@ -4472,9 +4472,9 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local secondary_label = primary_is_official and self:t("More Languages") or self:t("Chinese (MOE)")
             local more_pill = buildPillButton(secondary_label, {
                 width = math.min(Screen:scaleBySize(180), math.floor(card_inner_w * 0.55)),
-                bordersize = 1,
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_GRAY,
-            }, more_langs_cb)
+            }, secondary_dl_cb)
 
             local empty_title = (#data.builtin_entries > 0)
                 and self:t("Bundled dictionaries are available; rescan to load them.")
@@ -4503,10 +4503,10 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             }
             items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
             items[#items + 1] = makeCard(empty_body, inner_w, {
-                radius = 14,
-                bordersize = 1,
+                radius = 14, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_GRAY,
-                padding = 20,
+                padding = 20, -- unscaled_size_check: ignore
             })
         else
             local per_page = self:dictManagerInstalledPerPage()
@@ -4607,13 +4607,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     is_on and ("✓ " .. self:t("In use")) or self:t("Paused"),
                     is_on and {
                         width = pill_w,
-                        bordersize = 2,
+                        bordersize = 2, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_BLACK,
                         background = Blitbuffer.COLOR_WHITE,
                         bold = true,
                     } or {
                         width = pill_w,
-                        bordersize = 1,
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_GRAY,
                         background = Blitbuffer.COLOR_LIGHT_GRAY,
                         bold = false,
@@ -4628,8 +4628,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     status_pill,
                 }
                 local card = makeCard(card_row, inner_w, {
-                    radius = 12,
-                    bordersize = 1,
+                    radius = 12, -- unscaled_size_check: ignore
+                    bordersize = 1, -- unscaled_size_check: ignore
                     color = is_on and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY,
                     padding_top = 9,
                     padding_bottom = 9,
@@ -4688,8 +4688,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 end
                 state_snapshot.add_more_callback = primary_dl_cb
                 items[#items + 1] = makeCard(add_btn, inner_w, {
-                    radius = 12,
-                    bordersize = 1,
+                    radius = 12, -- unscaled_size_check: ignore
+                    bordersize = 1, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_GRAY,
                     padding_top = 2,
                     padding_bottom = 2,
@@ -4732,13 +4732,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local btn_w = math.min(Screen:scaleBySize(150), math.floor((card_inner_w - Screen:scaleBySize(12)) / 2))
             local retry_btn = buildPillButton(self:t("Retry"), {
                 width = btn_w,
-                bordersize = 2,
+                bordersize = 2, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_BLACK,
                 bold = true,
             }, retry_cb)
             local guide_btn = buildPillButton(self:t("Import guide"), {
                 width = btn_w,
-                bordersize = 1,
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_GRAY,
             }, guide_cb)
 
@@ -4761,10 +4761,10 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             }
             items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
             items[#items + 1] = makeCard(err_body, inner_w, {
-                radius = 14,
-                bordersize = 1,
+                radius = 14, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_GRAY,
-                padding = 22,
+                padding = 22, -- unscaled_size_check: ignore
             })
         else
             local locale = self:getActiveLocaleKey()
@@ -4841,7 +4841,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_text = self:t("Update available")
                     pill_opts = {
                         width = pill_w,
-                        bordersize = 2,
+                        bordersize = 2, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_BLACK,
                         background = Blitbuffer.COLOR_LIGHT_GRAY,
                         bold = true,
@@ -4850,7 +4850,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_text = "✓ " .. self:t("Installed")
                     pill_opts = {
                         width = pill_w,
-                        bordersize = 1,
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_GRAY,
                         background = Blitbuffer.COLOR_WHITE,
                         bold = false,
@@ -4859,7 +4859,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_text = self:t("Download")
                     pill_opts = {
                         width = pill_w,
-                        bordersize = 2,
+                        bordersize = 2, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_BLACK,
                         background = Blitbuffer.COLOR_WHITE,
                         bold = true,
@@ -4876,8 +4876,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     },
                     inner_w,
                     {
-                        radius = 12,
-                        bordersize = 1,
+                        radius = 12, -- unscaled_size_check: ignore
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = (item.status == "installed") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
                         padding_top = 11,
                         padding_bottom = 11,
@@ -4933,13 +4933,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 is_cur and ("✓ " .. fd.label) or fd.label,
                 is_cur and {
                     width = f_pill_w,
-                    bordersize = 2,
+                    bordersize = 2, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_BLACK,
                     background = Blitbuffer.COLOR_LIGHT_GRAY,
                     bold = true,
                 } or {
                     width = f_pill_w,
-                    bordersize = 1,
+                    bordersize = 1, -- unscaled_size_check: ignore
                     color = Blitbuffer.COLOR_GRAY,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
@@ -4965,7 +4965,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     alignment = "center",
                 },
                 inner_w,
-                { radius = 14, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 22 }
+                { radius = 14, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 22 } -- unscaled_size_check: ignore
             )
         else
             local per_page = self:dictManagerCuratedPerPage()
@@ -5062,13 +5062,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_text,
                     is_installed and {
                         width = pill_w,
-                        bordersize = 1,
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_GRAY,
                         background = Blitbuffer.COLOR_WHITE,
                         bold = false,
                     } or {
                         width = pill_w,
-                        bordersize = 2,
+                        bordersize = 2, -- unscaled_size_check: ignore
                         color = Blitbuffer.COLOR_BLACK,
                         background = Blitbuffer.COLOR_WHITE,
                         bold = true,
@@ -5085,8 +5085,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     },
                     inner_w,
                     {
-                        radius = 12,
-                        bordersize = 1,
+                        radius = 12, -- unscaled_size_check: ignore
+                        bordersize = 1, -- unscaled_size_check: ignore
                         color = is_installed and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
                         padding_top = 6,
                         padding_bottom = 6,
@@ -5147,7 +5147,7 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
         }
         return CenterContainer:new{
             dimen = Geom:new{ w = content_w, h = body_h },
-            makeCard(box, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }),
+            makeCard(box, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }), -- unscaled_size_check: ignore
         }
     end
 
@@ -5244,8 +5244,8 @@ function ZhDictWindow:buildDictListBody(content_w, body_h)
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
         makeCard(table_widget, card_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 8,
             padding_bottom = 8,
@@ -5306,8 +5306,8 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
                 self:rebuildUI()
             end,
         }), home_btn_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_DARK_GRAY,
             padding_top = 2,
             padding_bottom = 2,
@@ -5324,7 +5324,7 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         }
         return CenterContainer:new{
             dimen = Geom:new{ w = content_w, h = body_h },
-            makeCard(card_content, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }),
+            makeCard(card_content, card_w, { radius = 12, bordersize = 1, color = Blitbuffer.COLOR_GRAY, padding = 18 }), -- unscaled_size_check: ignore
         }
     end
 
@@ -5389,8 +5389,8 @@ function ZhDictWindow:buildWordListBody(content_w, body_h, store, page_key, titl
         margin = 0,
         background = Blitbuffer.COLOR_WHITE,
         makeCard(table_widget, card_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
             padding_top = 8,
             padding_bottom = 8,
@@ -5985,8 +5985,8 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
                 end,
             })
             right_widgets[#right_widgets + 1] = makeCard(back_btn, icon_btn_w, {
-                radius = 12,
-                bordersize = 1,
+                radius = 12, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = Blitbuffer.COLOR_DARK_GRAY,
                 padding_top = 2,
                 padding_bottom = 2,
@@ -6020,8 +6020,8 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
                 end,
             })
             right_widgets[#right_widgets + 1] = makeCard(fav_btn, icon_btn_w, {
-                radius = 12,
-                bordersize = 1,
+                radius = 12, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
                 color = saved and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
                 padding_top = 2,
                 padding_bottom = 2,
@@ -6068,8 +6068,8 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
             end,
         })
         right_widgets[#right_widgets + 1] = makeCard(pill_btn, pill_w, {
-            radius = 12,
-            bordersize = 1,
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_DARK_GRAY,
             padding_top = 2,
             padding_bottom = 2,

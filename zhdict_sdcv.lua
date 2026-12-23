@@ -423,8 +423,6 @@ end
 local function linkifyBetween(str, open_delim, close_delim, suffix_check)
     local out = {}
     local pos = 1
-    local open_len = #open_delim
-    local close_len = #close_delim
     while pos <= #str do
         local os_idx, oe_idx = str:find(open_delim, pos, true)
         if not os_idx then
@@ -760,36 +758,6 @@ local function scanStarDictEntries(root, lfs_mod)
     end
     walk(root, 0)
     return entries
-end
-
-local function scanStarDictNames(root, lfs_mod)
-    local names = {}
-    local seen = {}
-    local function append(list)
-        for i = 1, #list do
-            local name = list[i]
-            if name ~= "" and not seen[name] then
-                seen[name] = true
-                names[#names + 1] = name
-            end
-        end
-    end
-    append(scanIfos(root, lfs_mod))
-    if lfs_mod and lfs_mod.dir and lfs_mod.attributes then
-        local ok_iter, iter, state = pcall(lfs_mod.dir, root)
-        if ok_iter and iter then
-            for entry in iter, state do
-                if entry ~= "." and entry ~= ".." then
-                    local full = root .. "/" .. entry
-                    local ok_m, mode = pcall(lfs_mod.attributes, full, "mode")
-                    if ok_m and mode == "directory" then
-                        append(scanIfos(full, lfs_mod))
-                    end
-                end
-            end
-        end
-    end
-    return names
 end
 
 local function isAndroidDevice()
