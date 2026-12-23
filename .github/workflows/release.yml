@@ -101,6 +101,11 @@ jobs:
           如需離線手動安裝，請至獨立字典發布頁下載各字典 ZIP（內含 `MOE_USAGE_INSTRUCTIONS.odt`）並解壓縮至 KOReader 的 `data/dict/` 目錄：
           - <https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest>
 
+          ### 原生閱讀器字典整合 / Native E-Reader Dictionary Integration
+          - **Kobo（Nickel）**：可於「管理字典 → 下載中文」一鍵下載官方 Kobo 原生格式字典並安裝至 `.kobo/custom-dict/dicthtml-TW.zip`（免改設定檔、免補丁；於 Kobo 原生介面顯示為「客製化／TW」，並可切換 `dicthtml-zh.zip` 或 `dicthtml-zh-TW.zip`），另針對 Kobo 離線狀態加入 Wi-Fi 防呆提示，避免冷啟動 Wi-Fi 導致重開機。
+          - **BOOX / HyRead（Android）**：可將已安裝的 StarDict 字典（含教育部中文與多語字典）一鍵匯出至閱讀器原生字典資料夾（BOOX `/storage/emulated/0/dicts`、HyRead `/storage/emulated/0/Dict` 或自訂路徑），並支援展開 `.dict.dz` 以提升 HyRead 相容性。
+          - 下載、複製或刪除字典後會即時刷新 KOReader 原生「管理字典」快取。
+
           ### 安裝方式 / Installation
           1. 下載上方 `pocketdictionary.koplugin.zip` 並解壓縮。
           2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：

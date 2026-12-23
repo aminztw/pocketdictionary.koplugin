@@ -2562,7 +2562,7 @@ function DictMgr:resolveAndroidNativeTarget(opts)
     local preset = opts.preset or "auto"
     local detected = self:detectAndroidBrand()
     local resolved_preset = preset
-    local target_dir = nil
+    local target_dir
 
     if preset == "boox" then
         target_dir = self.boox_dict_dir
