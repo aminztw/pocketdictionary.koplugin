@@ -395,14 +395,21 @@ class MoeToolsTests(unittest.TestCase):
             self.assertIn("工具書<br/>換行測試", df_text)
             self.assertIn('<hr class="moe-record"/>', df_text)
 
-            valid_kobo_zip = tmp / "valid.zip"
-            with zipfile.ZipFile(valid_kobo_zip, "w") as zf:
+            deflated_kobo_zip = tmp / "deflated.zip"
+            with zipfile.ZipFile(deflated_kobo_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 zf.writestr("words", b"marisa-trie-bytes")
                 zf.writestr("aa.html", b"<html><body>entry</body></html>")
-            self.assertEqual(build_moe_official_kobo.verify_kobo_zip(valid_kobo_zip), 1)
+            with self.assertRaises(ValueError):
+                build_moe_official_kobo.verify_kobo_zip(deflated_kobo_zip)
+
+            build_moe_official_kobo.repack_zip_stored(deflated_kobo_zip)
+            self.assertEqual(build_moe_official_kobo.verify_kobo_zip(deflated_kobo_zip), 1)
+            with zipfile.ZipFile(deflated_kobo_zip, "r") as zf:
+                for info in zf.infolist():
+                    self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
 
             invalid_kobo_zip = tmp / "invalid.zip"
-            with zipfile.ZipFile(invalid_kobo_zip, "w") as zf:
+            with zipfile.ZipFile(invalid_kobo_zip, "w", compression=zipfile.ZIP_STORED) as zf:
                 zf.writestr("aa.html", b"<html><body>missing words</body></html>")
             with self.assertRaises(ValueError):
                 build_moe_official_kobo.verify_kobo_zip(invalid_kobo_zip)
@@ -442,7 +449,9 @@ class MoeToolsTests(unittest.TestCase):
 
                 kobo_dir = kobo_root / dictionary
                 kobo_dir.mkdir(parents=True, exist_ok=True)
-                with zipfile.ZipFile(kobo_dir / f"{stem}.kobo.zip", "w") as zf:
+                with zipfile.ZipFile(
+                    kobo_dir / f"{stem}.kobo.zip", "w", compression=zipfile.ZIP_STORED
+                ) as zf:
                     zf.writestr("words", f"trie-{key}".encode("utf-8"))
                     zf.writestr("11.html", f"<html>{key}</html>".encode("utf-8"))
 
@@ -482,7 +491,7 @@ class MoeToolsTests(unittest.TestCase):
                 self.assertEqual(kobo["url"], f"{base_url}/{expected_archive}")
                 self.assertEqual(kobo["zip_size_bytes"], kobo_zip_path.stat().st_size)
                 self.assertEqual(kobo["zip_sha256"], actual_sha)
-                self.assertEqual(kobo["default_filename"], "dicthtml-zh-TW.zip")
+                self.assertEqual(kobo["default_filename"], "dicthtml-TW.zip")
                 self.assertEqual(
                     kobo_sha_path.read_text(encoding="utf-8").strip(),
                     f"{actual_sha}  {expected_archive}",

@@ -2196,14 +2196,19 @@ function ZhDictWindow:openKoboNativeSettingsDialog()
             align = "left",
         } },
         { {
-            text = (cur_fn == "dicthtml-zh-TW.zip" and "✓ " or "")
-                .. self:t("Slot filename: dicthtml-zh-TW.zip (Recommended)"),
-            callback = function() setSlotFilename("dicthtml-zh-TW.zip") end,
+            text = (cur_fn == "dicthtml-TW.zip" and "✓ " or "")
+                .. self:t("Slot filename: dicthtml-TW.zip (Recommended)"),
+            callback = function() setSlotFilename("dicthtml-TW.zip") end,
         } },
         { {
             text = (cur_fn == "dicthtml-zh.zip" and "✓ " or "")
                 .. self:t("Slot filename: dicthtml-zh.zip (Generic Chinese)"),
             callback = function() setSlotFilename("dicthtml-zh.zip") end,
+        } },
+        { {
+            text = (cur_fn == "dicthtml-zh-TW.zip" and "✓ " or "")
+                .. self:t("Slot filename: dicthtml-zh-TW.zip (Legacy)"),
+            callback = function() setSlotFilename("dicthtml-zh-TW.zip") end,
         } },
     }
     if status and status.installed then

@@ -42,7 +42,11 @@ local BODY_FONT_PX_MIN = 20
 local BODY_FONT_PX_MAX = 48
 local VALID_UI_LANGS = { auto = true, zh_TW = true, zh_CN = true, en = true, ja = true, ko = true }
 local VALID_NATIVE_ANDROID_PRESETS = { auto = true, boox = true, hyread = true, custom = true }
-local VALID_KOBO_SLOT_FILENAMES = { ["dicthtml-zh-TW.zip"] = true, ["dicthtml-zh.zip"] = true }
+local VALID_KOBO_SLOT_FILENAMES = {
+    ["dicthtml-TW.zip"] = true,
+    ["dicthtml-zh.zip"] = true,
+    ["dicthtml-zh-TW.zip"] = true,
+}
 
 -- Module-level singletons so opening/closing books never reloads conversion tables.
 local shared_converter = nil
@@ -212,7 +216,7 @@ local function getKoboSlotFilename()
     if val and VALID_KOBO_SLOT_FILENAMES[val] then
         return val
     end
-    return "dicthtml-zh-TW.zip"
+    return "dicthtml-TW.zip"
 end
 
 local function getKoboNativeInstalled()

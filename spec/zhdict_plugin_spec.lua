@@ -3433,7 +3433,7 @@ describe("zhdict dictionary manager", function()
                     "url": "https://example.invalid/moedict-revised-2015_20260929-kobo.zip",
                     "zip_size_bytes": ]] .. tostring(#fake_kobo_bytes) .. [[,
                     "zip_sha256": "]] .. fake_kobo_sha .. [[",
-                    "default_filename": "dicthtml-zh-TW.zip"
+                    "default_filename": "dicthtml-TW.zip"
                   }
                 }
               ]
@@ -3462,7 +3462,7 @@ describe("zhdict dictionary manager", function()
                             url = "https://example.invalid/moedict-revised-2015_20260929-kobo.zip",
                             zip_size_bytes = #fake_kobo_bytes,
                             zip_sha256 = fake_kobo_sha,
-                            default_filename = "dicthtml-zh-TW.zip",
+                            default_filename = "dicthtml-TW.zip",
                         },
                     },
                 },
@@ -3473,7 +3473,7 @@ describe("zhdict dictionary manager", function()
             assert.are.equal(1, #parsed.dictionaries)
             local item = parsed.dictionaries[1]
             assert(type(item.kobo) == "table")
-            assert.are.equal("dicthtml-zh-TW.zip", item.kobo.default_filename)
+            assert.are.equal("dicthtml-TW.zip", item.kobo.default_filename)
             assert.are.equal(fake_kobo_sha, item.kobo.zip_sha256)
 
             local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
@@ -3536,23 +3536,23 @@ describe("zhdict dictionary manager", function()
             }
 
             assert.are.equal("kobo", mgr:getNativePlatform())
-            local st0 = mgr:getKoboNativeStatus(nil, "dicthtml-zh-TW.zip")
+            local st0 = mgr:getKoboNativeStatus(nil, "dicthtml-TW.zip")
             assert.is_false(st0.installed)
 
             -- Bad checksum must fail and leave custom-dict clean
             sha_to_return = string.rep("f", 64)
-            local ok_bad, err_bad = mgr:installKoboNativeDict(item, "dicthtml-zh-TW.zip")
+            local ok_bad, err_bad = mgr:installKoboNativeDict(item, "dicthtml-TW.zip")
             assert.is_false(ok_bad)
             assert.are.equal("checksum_mismatch", err_bad)
 
-            -- Valid install to dicthtml-zh-TW.zip
+            -- Valid install to dicthtml-TW.zip
             sha_to_return = fake_kobo_sha
-            local ok_i, res1 = mgr:installKoboNativeDict(item, "dicthtml-zh-TW.zip")
+            local ok_i, res1 = mgr:installKoboNativeDict(item, "dicthtml-TW.zip")
             assert.is_true(ok_i, tostring(res1))
-            assert.are.equal("dicthtml-zh-TW.zip", res1.filename)
-            assert.are.equal(tmp .. "/kobo_custom/dicthtml-zh-TW.zip", res1.path)
+            assert.are.equal("dicthtml-TW.zip", res1.filename)
+            assert.are.equal(tmp .. "/kobo_custom/dicthtml-TW.zip", res1.path)
 
-            local st1 = mgr:getKoboNativeStatus(res1, "dicthtml-zh-TW.zip")
+            local st1 = mgr:getKoboNativeStatus(res1, "dicthtml-TW.zip")
             assert.is_true(st1.installed)
             assert.is_false(st1.external_untracked)
             assert.are.equal("moedict", st1.meta.id)
@@ -3561,7 +3561,7 @@ describe("zhdict dictionary manager", function()
             local ok_i2, res2 = mgr:installKoboNativeDict(item, "dicthtml-zh.zip", { previous_meta = res1 })
             assert.is_true(ok_i2, tostring(res2))
             assert.are.equal("dicthtml-zh.zip", res2.filename)
-            assert.is_nil(io.open(tmp .. "/kobo_custom/dicthtml-zh-TW.zip", "rb"),
+            assert.is_nil(io.open(tmp .. "/kobo_custom/dicthtml-TW.zip", "rb"),
                 "switching Kobo slot filename should remove previous plugin-managed file")
             local f_zh = io.open(tmp .. "/kobo_custom/dicthtml-zh.zip", "rb")
             assert(f_zh ~= nil)

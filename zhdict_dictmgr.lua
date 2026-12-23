@@ -11,15 +11,17 @@ DictMgr.USAGE_INSTRUCTIONS_FILE = "MOE_USAGE_INSTRUCTIONS.odt"
 DictMgr.BOOX_NATIVE_DICT_DIR = "/storage/emulated/0/dicts"
 DictMgr.HYREAD_NATIVE_DICT_DIR = "/storage/emulated/0/Dict"
 DictMgr.KOBO_CUSTOM_DICT_DIR = "/mnt/onboard/.kobo/custom-dict"
-DictMgr.KOBO_DEFAULT_FILENAME = "dicthtml-zh-TW.zip"
+DictMgr.KOBO_DEFAULT_FILENAME = "dicthtml-TW.zip"
 DictMgr.KOBO_SLOT_FILENAMES = {
-    "dicthtml-zh-TW.zip",
+    "dicthtml-TW.zip",
     "dicthtml-zh.zip",
+    "dicthtml-zh-TW.zip",
 }
 
 local KOBO_SLOT_FILENAME_SET = {
-    ["dicthtml-zh-TW.zip"] = true,
+    ["dicthtml-TW.zip"] = true,
     ["dicthtml-zh.zip"] = true,
+    ["dicthtml-zh-TW.zip"] = true,
 }
 
 function DictMgr.isValidKoboSlotFilename(filename)
