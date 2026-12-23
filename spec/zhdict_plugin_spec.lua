@@ -3578,6 +3578,16 @@ describe("zhdict dictionary manager", function()
             assert.are.equal(1, rm_n)
             local st2 = mgr:getKoboNativeStatus(nil, "dicthtml-zh.zip")
             assert.is_false(st2.installed)
+
+            -- Verify refreshKoreaderDictionaries calls reader_dictionary:refreshDictionaries()
+            local refreshed = 0
+            local win_probe = setmetatable({
+                reader_dictionary = {
+                    refreshDictionaries = function() refreshed = refreshed + 1 end,
+                },
+            }, { __index = ZhDictWindow })
+            win_probe:refreshKoreaderDictionaries()
+            assert.are.equal(1, refreshed, "refreshKoreaderDictionaries must invoke reader_dictionary:refreshDictionaries")
         end)
 
         os.execute("rm -rf '" .. tmp .. "'")
