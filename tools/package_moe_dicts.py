@@ -134,6 +134,18 @@ def write_deterministic_zip(
         raise
 
 
+DEFAULT_KOBO_FILENAME = "dicthtml-zh-TW.zip"
+
+
+def validate_kobo_zip(zip_path: pathlib.Path) -> None:
+    if not zip_path.is_file():
+        raise FileNotFoundError(f"Missing Kobo dictionary ZIP: {zip_path}")
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = zf.namelist()
+        if "words" not in names or zf.getinfo("words").file_size <= 0:
+            raise ValueError(f"Invalid Kobo dictionary ZIP (missing words index): {zip_path}")
+
+
 def package_datasets(
     input_root: pathlib.Path,
     output_dir: pathlib.Path,
@@ -141,6 +153,7 @@ def package_datasets(
     dataset_names: list[str] | None = None,
     datasets_path: pathlib.Path = DATASETS_PATH,
     updated_at: str | None = None,
+    kobo_root: pathlib.Path | None = None,
 ) -> dict:
     datasets = load_datasets(datasets_path)
     selected = resolve_dataset_selection(dataset_names, datasets)
@@ -176,29 +189,48 @@ def package_datasets(
         sha_path = output_dir / f"{archive_name}.sha256"
         atomic_write_bytes(sha_path, f"{zip_sha256}  {archive_name}\n".encode("utf-8"))
 
-        entries_manifest.append(
-            {
-                "id": dictionary,
-                "dataset": dataset_key,
-                "folder": dictionary,
-                "stem": stem,
-                "bookname": ifo_meta["bookname"],
-                "title_i18n": cfg["title_i18n"],
-                "summary_i18n": cfg["summary_i18n"],
-                "recommended": bool(cfg["recommended"]),
-                "order": int(cfg["order"]),
-                "version": cfg["version"],
-                "edition": cfg["edition"],
-                "wordcount": int(ifo_meta["wordcount"]),
-                "zip_size_bytes": zip_size_bytes,
-                "installed_size_bytes": installed_size_bytes,
-                "zip_sha256": zip_sha256,
-                "source_sha256": ifo_meta["source_sha256"],
-                "license": cfg["license"],
-                "archive": archive_name,
-                "url": f"{base_url}/{archive_name}",
+        manifest_entry = {
+            "id": dictionary,
+            "dataset": dataset_key,
+            "folder": dictionary,
+            "stem": stem,
+            "bookname": ifo_meta["bookname"],
+            "title_i18n": cfg["title_i18n"],
+            "summary_i18n": cfg["summary_i18n"],
+            "recommended": bool(cfg["recommended"]),
+            "order": int(cfg["order"]),
+            "version": cfg["version"],
+            "edition": cfg["edition"],
+            "wordcount": int(ifo_meta["wordcount"]),
+            "zip_size_bytes": zip_size_bytes,
+            "installed_size_bytes": installed_size_bytes,
+            "zip_sha256": zip_sha256,
+            "source_sha256": ifo_meta["source_sha256"],
+            "license": cfg["license"],
+            "archive": archive_name,
+            "url": f"{base_url}/{archive_name}",
+        }
+
+        if kobo_root is not None:
+            kobo_src = kobo_root / dictionary / f"{stem}.kobo.zip"
+            validate_kobo_zip(kobo_src)
+            kobo_archive_name = f"{cfg['archive_prefix']}-{cfg['version']}-kobo.zip"
+            kobo_out_path = output_dir / kobo_archive_name
+            atomic_write_bytes(kobo_out_path, kobo_src.read_bytes())
+            kobo_size = kobo_out_path.stat().st_size
+            kobo_sha = sha256_file(kobo_out_path)
+            kobo_sha_path = output_dir / f"{kobo_archive_name}.sha256"
+            atomic_write_bytes(kobo_sha_path, f"{kobo_sha}  {kobo_archive_name}\n".encode("utf-8"))
+            manifest_entry["kobo"] = {
+                "format": "dicthtml",
+                "archive": kobo_archive_name,
+                "url": f"{base_url}/{kobo_archive_name}",
+                "zip_size_bytes": kobo_size,
+                "zip_sha256": kobo_sha,
+                "default_filename": DEFAULT_KOBO_FILENAME,
             }
-        )
+
+        entries_manifest.append(manifest_entry)
 
     entries_manifest.sort(key=lambda item: (item["order"], item["id"]))
     manifest = {
@@ -239,6 +271,12 @@ def main() -> None:
         nargs="+",
         help="Optional subset of datasets to package (default: all 4 datasets).",
     )
+    parser.add_argument(
+        "--kobo-root",
+        type=pathlib.Path,
+        default=None,
+        help="Optional directory containing built Kobo <dictionary>/<stem>.kobo.zip files.",
+    )
     args = parser.parse_args()
 
     manifest = package_datasets(
@@ -246,6 +284,7 @@ def main() -> None:
         output_dir=args.output_dir,
         release_base_url=args.release_base_url,
         dataset_names=args.datasets,
+        kobo_root=args.kobo_root,
     )
     for item in manifest["dictionaries"]:
         print(

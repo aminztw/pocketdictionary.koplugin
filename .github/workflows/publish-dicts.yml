@@ -7,6 +7,7 @@ on:
     paths:
       - "tools/moe_datasets.json"
       - "tools/build_moe_official_stardict.py"
+      - "tools/build_moe_official_kobo.py"
       - "tools/package_moe_dicts.py"
   workflow_dispatch:
 
@@ -27,15 +28,27 @@ jobs:
 
       - name: Build all 4 MOE StarDict dictionaries
         run: |
-          rm -rf dist/dicts dist/dict-packages
+          rm -rf dist/dicts dist/kobo-dicts dist/dict-packages
           python3 tools/build_moe_official_stardict.py \
             --dataset all \
             --output-root dist/dicts
+
+      - name: Install dictgen and build Kobo DictHTML dictionaries
+        run: |
+          curl -fsSL "https://github.com/pgaskin/dictutil/releases/latest/download/dictgen-linux-64bit" \
+            -o /tmp/dictgen
+          chmod +x /tmp/dictgen
+          python3 tools/build_moe_official_kobo.py \
+            --dataset all \
+            --input-root dist/dicts \
+            --output-root dist/kobo-dicts \
+            --dictgen /tmp/dictgen
 
       - name: Package standalone dictionary ZIPs and manifest
         run: |
           python3 tools/package_moe_dicts.py \
             --input-root dist/dicts \
+            --kobo-root dist/kobo-dicts \
             --output-dir dist/dict-packages
           (
             cd dist/dict-packages
@@ -59,7 +72,8 @@ jobs:
           - **`moedict-mini-<version>.zip`**：教育部國語小字典
 
           ### 離線手動安裝 / Manual Offline Installation
-          下載任一 `.zip` 並將解壓後的字典資料夾（內含 `.ifo`、`.idx`、`.dict.dz` 及官方 `MOE_USAGE_INSTRUCTIONS.odt`）放入 KOReader 的 `data/dict/` 目錄即可使用。
+          - **KOReader / BOOX / HyRead（StarDict）**：下載 `moedict-<name>-<version>.zip` 並將解壓後的字典資料夾（內含 `.ifo`、`.idx`、`.dict.dz` 及官方 `MOE_USAGE_INSTRUCTIONS.odt`）放入 KOReader 的 `data/dict/`、BOOX 的 `dicts/` 或 HyRead 的 `Dict/` 目錄即可使用。
+          - **Kobo 原生系統（DictHTML）**：下載 `moedict-<name>-<version>-kobo.zip`，**不要解壓縮**，直接改名為 `dicthtml-zh-TW.zip`（或 `dicthtml-zh.zip`）放入 `.kobo/custom-dict/` 後重新開機即可使用。
 
           ---
 
