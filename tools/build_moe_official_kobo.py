@@ -21,6 +21,7 @@ import tempfile
 import zipfile
 
 DATASETS_PATH = pathlib.Path(__file__).with_name("moe_datasets.json")
+DETERMINISTIC_ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 
 
 def load_datasets(datasets_path: pathlib.Path = DATASETS_PATH) -> dict[str, dict]:
@@ -101,16 +102,54 @@ def write_dictfile(dict_dir: pathlib.Path, stem: str, df_path: pathlib.Path) -> 
     return count
 
 
+def repack_zip_stored(zip_path: pathlib.Path) -> None:
+    """Repack every member of zip_path with ZIP_STORED (compress_type=0).
+
+    Kobo's official dictionaries and PyGlossary's Kobo writer store the `words`
+    MARISA trie and already-gzipped `.html` shards uncompressed in the outer ZIP.
+    `dictgen` emits ZIP_DEFLATED entries by default, which causes double
+    compression and compatibility issues on Kobo firmware.
+    """
+    fd, tmp_name = tempfile.mkstemp(prefix=zip_path.name + ".", suffix=".zip", dir=zip_path.parent)
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zin, zipfile.ZipFile(
+            tmp_name, "w", compression=zipfile.ZIP_STORED
+        ) as zout:
+            for info in zin.infolist():
+                data = zin.read(info.filename)
+                new_info = zipfile.ZipInfo(info.filename, date_time=DETERMINISTIC_ZIP_DATE)
+                new_info.compress_type = zipfile.ZIP_STORED
+                new_info.external_attr = 0o644 << 16
+                zout.writestr(new_info, data)
+        os.replace(tmp_name, zip_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def verify_kobo_zip(zip_path: pathlib.Path) -> int:
-    """Verify the generated Kobo dicthtml ZIP has a non-empty `words` index and HTML shards."""
+    """Verify the generated Kobo dicthtml ZIP has a stored `words` index and HTML shards."""
     if not zip_path.is_file():
         raise FileNotFoundError(f"Missing generated Kobo ZIP: {zip_path}")
     with zipfile.ZipFile(zip_path, "r") as zf:
+        corrupt = zf.testzip()
+        if corrupt is not None:
+            raise ValueError(f"Kobo ZIP {zip_path} has corrupt member: {corrupt}")
         names = zf.namelist()
         if "words" not in names:
             raise ValueError(f"Kobo ZIP {zip_path} is missing required 'words' index")
         if zf.getinfo("words").file_size <= 0:
             raise ValueError(f"Kobo ZIP {zip_path} has empty 'words' index")
+        for info in zf.infolist():
+            if info.compress_type != zipfile.ZIP_STORED:
+                raise ValueError(
+                    f"Kobo ZIP {zip_path} member {info.filename!r} must use ZIP_STORED "
+                    f"(got compress_type={info.compress_type})"
+                )
         html_shards = [n for n in names if n.endswith(".html")]
         if not html_shards:
             raise ValueError(f"Kobo ZIP {zip_path} contains no HTML shards")
@@ -148,6 +187,7 @@ def compile_kobo_zip(
             raise RuntimeError(
                 f"dictgen failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}"
             )
+        repack_zip_stored(pathlib.Path(tmp_zip))
         shard_count = verify_kobo_zip(pathlib.Path(tmp_zip))
         os.replace(tmp_zip, output_zip)
         return shard_count

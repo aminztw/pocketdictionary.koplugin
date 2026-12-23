@@ -89,7 +89,7 @@
 除了在 KOReader 內使用，外掛也支援將字典安裝到部分閱讀器的原生系統：
 
 - **BOOX（文石）／HyRead Gaze（Android）**：在 **「管理字典 → 已安裝」** 點任一字典進入詳情，選擇 **「匯出到閱讀器原生字典」**，外掛會依裝置自動對應 BOOX（`/storage/emulated/0/dicts`）或 HyRead（`/storage/emulated/0/Dict`），亦可至 **「更多 → 閱讀器原生字典設定」** 自訂路徑或啟用 `.dict.dz` 解壓相容模式（HyRead 用）。
-- **Kobo（Nickel 原生系統）**：在 **「管理字典 → 下載中文」** 點任一部教育部辭典，可選擇 **「設為 Kobo 原生字典」**，自動下載 Kobo 專用 `dicthtml` 格式、驗證 SHA-256 並寫入 `.kobo/custom-dict/dicthtml-zh-TW.zip`（可在 **「更多 → Kobo 原生字典設定」** 切換為 `dicthtml-zh.zip` 或移除）；離開 KOReader 回到 Kobo 或重新開機後，直接開書長按字詞即可使用（自訂字典不會列在 Kobo 的「管理字典」下載清單中）。
+- **Kobo（Nickel 原生系統）**：在 **「管理字典 → 下載中文」** 點任一部教育部辭典，可選擇 **「設為 Kobo 原生字典」**，自動下載 Kobo 專用 `dicthtml` 格式、驗證 SHA-256 並寫入 `.kobo/custom-dict/dicthtml-TW.zip`（可在 **「更多 → Kobo 原生字典設定」** 切換為 `dicthtml-zh.zip`／`dicthtml-zh-TW.zip` 或移除）；離開 KOReader 回到 Kobo 或重新開機後，直接開書長按字詞即可使用（Kobo 原生選單會顯示為「客製化／TW」，不會顯示原辭典書名）。
 
 ### 調整閱讀體驗
 

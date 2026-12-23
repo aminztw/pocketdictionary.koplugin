@@ -134,7 +134,7 @@ def write_deterministic_zip(
         raise
 
 
-DEFAULT_KOBO_FILENAME = "dicthtml-zh-TW.zip"
+DEFAULT_KOBO_FILENAME = "dicthtml-TW.zip"
 
 
 def validate_kobo_zip(zip_path: pathlib.Path) -> None:
@@ -144,6 +144,10 @@ def validate_kobo_zip(zip_path: pathlib.Path) -> None:
         names = zf.namelist()
         if "words" not in names or zf.getinfo("words").file_size <= 0:
             raise ValueError(f"Invalid Kobo dictionary ZIP (missing words index): {zip_path}")
+        if zf.getinfo("words").compress_type != zipfile.ZIP_STORED:
+            raise ValueError(
+                f"Invalid Kobo dictionary ZIP (words index must use ZIP_STORED): {zip_path}"
+            )
 
 
 def package_datasets(
