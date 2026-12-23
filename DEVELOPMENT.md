@@ -10,7 +10,7 @@ changing UI, dictionary data, packaging, or licenses.
 - Dispatcher action: `zhdict_open`
 - Internal files and setting keys remain `zhdict_*` for data compatibility
   unless a migration is implemented.
-- The plugin supports original KOReader and `koreader-tategumi`.
+- The plugin supports original KOReader and `koreader-tw`.
 - It intentionally has no `LanguageSupport` hook and must not add background
   reading/page hooks.
 

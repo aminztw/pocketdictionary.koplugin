@@ -320,12 +320,10 @@ local function placeAtTopOfSearchMenu()
                     break
                 end
             end
-            if existing_idx == 1 then
-                -- already at top
-            elseif existing_idx then
-                table.remove(list, existing_idx)
-                table.insert(list, 1, "zhdict_standalone")
-            else
+            if existing_idx ~= 1 then
+                if existing_idx then
+                    table.remove(list, existing_idx)
+                end
                 table.insert(list, 1, "zhdict_standalone")
             end
         end

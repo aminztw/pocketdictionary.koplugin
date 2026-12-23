@@ -83,7 +83,7 @@ Open the top-right menu → **Settings** (full-screen **Appearance & language** 
 
 ## Compatibility
 
-Pocket Dictionary supports original KOReader and the [koreader-tategumi](https://github.com/aminztw/koreader-tategumi) Traditional Chinese branch on Kindle, Kobo, Android, and compatible KOReader devices.
+Pocket Dictionary supports original KOReader and the [KOReader-TW](https://github.com/aminztw/koreader-tw) Traditional Chinese branch (which bundles this plugin by default) on Kindle, Kobo, Android, and compatible KOReader devices.
 
 ## License
 
