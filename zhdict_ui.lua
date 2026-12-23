@@ -2229,8 +2229,48 @@ function ZhDictWindow:openKoboNativeSettingsDialog()
     UIManager:show(dialog)
 end
 
-function ZhDictWindow:runWithNetwork(task_fn)
+function ZhDictWindow:runWithNetwork(task_fn, opts)
+    opts = opts or {}
     local ok_net, NetworkMgr = pcall(require, "ui/network/manager")
+    if self:getNativePlatform() == "kobo" and ok_net and NetworkMgr then
+        local wifi_on = true
+        if type(NetworkMgr.isWifiOn) == "function" then
+            local ok_w, res_w = pcall(NetworkMgr.isWifiOn, NetworkMgr)
+            if ok_w then
+                wifi_on = res_w == true
+            end
+        elseif type(NetworkMgr.isOnline) == "function" then
+            local ok_o, res_o = pcall(NetworkMgr.isOnline, NetworkMgr)
+            if ok_o then
+                wifi_on = res_o == true
+            end
+        end
+        if not wifi_on then
+            if type(opts.on_offline) == "function" then
+                opts.on_offline("wifi_off")
+            end
+            self:showInfo(
+                self:t("Wi-Fi is currently off. Please turn on Wi-Fi in Kobo's home screen before opening KOReader (enabling Wi-Fi inside KOReader may reboot some Kobo models), then tap Retry."),
+                6
+            )
+            return
+        end
+        if type(NetworkMgr.isOnline) == "function" then
+            local ok_o, is_online = pcall(NetworkMgr.isOnline, NetworkMgr)
+            if ok_o and not is_online then
+                if type(opts.on_offline) == "function" then
+                    opts.on_offline("offline")
+                end
+                self:showInfo(
+                    self:t("Wi-Fi is not connected to the internet yet. Please check your Wi-Fi connection and tap Retry."),
+                    5
+                )
+                return
+            end
+        end
+        UIManager:nextTick(task_fn)
+        return
+    end
     if ok_net and NetworkMgr and type(NetworkMgr.runWhenOnline) == "function" then
         NetworkMgr:runWhenOnline(task_fn)
     else
@@ -2304,7 +2344,12 @@ function ZhDictWindow:openOfficialDownloads(opts)
         end
     end
 
-    self:runWithNetwork(doFetch)
+    self:runWithNetwork(doFetch, {
+        on_offline = function(reason)
+            self.dict_mgr_fetch_err = reason or "wifi_off"
+            self:rebuildUI()
+        end,
+    })
 end
 
 function ZhDictWindow:showOfficialDownloadsDialog(manifest, fetch_err, opts)
@@ -5432,7 +5477,9 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         if not manifest then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
             local msg
-            if self.dict_mgr_fetch_err == "cancelled" then
+            if self.dict_mgr_fetch_err == "wifi_off" then
+                msg = self:t("Wi-Fi is off. On Kobo, please turn on Wi-Fi in Kobo's home screen before opening KOReader, then tap Retry.")
+            elseif self.dict_mgr_fetch_err == "cancelled" then
                 msg = self:t("Update check cancelled. Tap Retry when you are ready.")
             elseif self.dict_mgr_fetch_err then
                 msg = self:t("Could not load the dictionary list. Connect to Wi-Fi and tap Retry.")

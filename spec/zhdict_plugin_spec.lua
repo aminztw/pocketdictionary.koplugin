@@ -3593,6 +3593,83 @@ describe("zhdict dictionary manager", function()
         os.execute("rm -rf '" .. tmp .. "'")
         if not ok then error(err) end
     end)
+
+    it("guards Kobo against cold-starting Wi-Fi when offline while allowing online requests", function()
+        local prev_net = package.loaded["ui/network/manager"]
+        local prev_preload_net = package.preload["ui/network/manager"]
+
+        local run_when_online_called = 0
+        local shown_info = {}
+        local wifi_on = false
+        local is_online = false
+
+        local stub_net = {
+            isWifiOn = function() return wifi_on end,
+            isOnline = function() return is_online end,
+            runWhenOnline = function() run_when_online_called = run_when_online_called + 1 end,
+        }
+        package.loaded["ui/network/manager"] = stub_net
+        package.preload["ui/network/manager"] = function() return stub_net end
+
+        local ok, err = pcall(function()
+            local kobo_dev = {
+                isKobo = function() return true end,
+                isAndroid = function() return false end,
+            }
+            local mgr = DictMgr:new{
+                koreader_dict_dir = "/tmp",
+                device = kobo_dev,
+            }
+            local opts_state = {
+                direction = "both",
+                display_script = "raw",
+                variants = true,
+                erhua = true,
+                disabled_dicts = {},
+                catalog_aliases = {},
+                font_size = "medium",
+                ui_lang = "en",
+            }
+            local win = ZhDictWindow:new{
+                plugin_dir = ".",
+                backend = { listDictionaries = function() return {} end, clearCache = function() end },
+                dict_mgr = mgr,
+                history = { list = function() return {} end },
+                favorites = { list = function() return {} end, contains = function() return false end },
+                get_options = function() return opts_state end,
+                toggle_option = function() end,
+                set_option = function() end,
+                l10n = l10n,
+            }
+            win.showInfo = function(_, msg) shown_info[#shown_info + 1] = msg end
+
+            -- Wi-Fi off on Kobo must NOT call runWhenOnline()
+            wifi_on = false
+            is_online = false
+            win:openOfficialDownloads({ force_refresh = true })
+            assert.are.equal(0, run_when_online_called, "Kobo must not call runWhenOnline when Wi-Fi is off")
+            assert.are.equal("wifi_off", win.dict_mgr_fetch_err)
+            assert(win.last_dict_mgr_state and type(win.last_dict_mgr_state.retry_callback) == "function",
+                "Retry card must be rendered when Kobo Wi-Fi is off")
+            assert(#shown_info >= 1 and shown_info[1]:find("Wi%-Fi is currently off", 1, false),
+                "expected offline Wi-Fi guidance message, got: " .. tostring(shown_info[1]))
+
+            -- Wi-Fi on and online proceeds via nextTick without calling runWhenOnline()
+            wifi_on = true
+            is_online = true
+            local before_nt = #next_tick_callbacks
+            local task_ran = false
+            win:runWithNetwork(function() task_ran = true end)
+            assert.are.equal(before_nt + 1, #next_tick_callbacks, "online Kobo should schedule task via nextTick")
+            next_tick_callbacks[#next_tick_callbacks]()
+            assert.is_true(task_ran, "online Kobo should run network task via nextTick")
+            assert.are.equal(0, run_when_online_called)
+        end)
+
+        package.loaded["ui/network/manager"] = prev_net
+        package.preload["ui/network/manager"] = prev_preload_net
+        if not ok then error(err) end
+    end)
 end)
 
 if standalone then
