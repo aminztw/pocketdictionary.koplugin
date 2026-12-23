@@ -1970,7 +1970,6 @@ function ZhDictWindow:confirmInstallKoboNative(item, opts)
 end
 
 function ZhDictWindow:startKoboNativeDownload(item, slot_filename, opts)
-    opts = opts or {}
     local locale = self:getActiveLocaleKey()
     local title = self.dict_mgr.localizedManifestField(item.title_i18n, locale, item.bookname)
     local kobo_pkg = item.kobo or {}
@@ -2135,7 +2134,6 @@ function ZhDictWindow:startKoboNativeDownload(item, slot_filename, opts)
 end
 
 function ZhDictWindow:confirmRemoveKoboNative(opts)
-    opts = opts or {}
     local status = self:getKoboNativeStatus()
     if not status or not status.installed then
         self:showInfo(self:t("No Kobo native custom dictionary is installed."), 3)
