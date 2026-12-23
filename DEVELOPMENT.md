@@ -29,8 +29,9 @@ changing UI, dictionary data, packaging, or licenses.
 | `tools/build_zhdict_tables.py` | rebuild OpenCC offline tables |
 | `tools/moe_datasets.json` | MOE official dataset metadata, URLs, and versions |
 | `tools/build_moe_official_stardict.py` | current MOE XLSX → StarDict builder |
+| `tools/build_moe_official_kobo.py` | built MOE StarDict → Kobo DictHTML (`.kobo.zip` via `dictgen`) builder |
 | `tools/build_moedict_stardict.py` | legacy g0v builder + shared dictzip helpers |
-| `tools/package_moe_dicts.py` | package standalone MOE ZIPs and `dicts-manifest.json` |
+| `tools/package_moe_dicts.py` | package standalone StarDict & Kobo ZIPs and `dicts-manifest.json` |
 | `tools/check_moe_updates.py` | check MOE release page for dataset updates |
 | `tools/test_moe_tools.py` | unit tests for MOE packaging and update tools |
 | `spec/zhdict_*_spec.lua` | standalone LuaJIT regression tests |
@@ -126,9 +127,10 @@ for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua \
 luajit spec/zhdict_converter_spec.lua
 luajit spec/zhdict_plugin_spec.lua
 
-# Current official dictionaries & standalone packages
+# Current official dictionaries & standalone packages (StarDict + optional Kobo)
 python3 tools/build_moe_official_stardict.py --dataset all --output-root dist/dicts
-python3 tools/package_moe_dicts.py --input-root dist/dicts --output-dir dist/dict-packages
+python3 tools/build_moe_official_kobo.py --dataset all --input-root dist/dicts --output-root dist/kobo-dicts
+python3 tools/package_moe_dicts.py --input-root dist/dicts --kobo-root dist/kobo-dicts --output-dir dist/dict-packages
 
 # Syntax-check all Python builders and run MOE tool tests
 python3 -m py_compile tools/*.py

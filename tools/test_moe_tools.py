@@ -18,6 +18,7 @@ REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import build_moe_official_kobo
 import build_moe_official_stardict
 import check_moe_updates
 import package_moe_dicts
@@ -339,6 +340,153 @@ class MoeToolsTests(unittest.TestCase):
                             f"{dictionary}/MOE_USAGE_INSTRUCTIONS.odt",
                         },
                     )
+                self.assertNotIn("kobo", entry)
+
+    def test_build_moe_official_kobo_dictfile_and_verify_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = pathlib.Path(tmpdir)
+            stardict_root = tmp / "dicts"
+            kobo_root = tmp / "kobo"
+            dict_dir = stardict_root / "moedict-mini"
+
+            grouped = {
+                "臺灣": [
+                    '<div class="moe-field"><b>字詞：</b>臺灣</div>'
+                    '<div class="moe-field"><b>解釋：</b>第一行<br/>第二行</div>'
+                ],
+                "字典": [
+                    '<div class="moe-field"><b>字詞：</b>字典</div>',
+                    '<div class="moe-field"><b>解釋：</b>工具書\n換行測試</div>',
+                ],
+            }
+            source_sha = hashlib.sha256(b"mini-source").hexdigest()
+            build_moe_official_stardict.build_stardict(
+                grouped,
+                dict_dir,
+                "mini",
+                "https://example.invalid/mini.zip",
+                source_sha,
+            )
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "build_moe_official_kobo.py"),
+                    "--dataset",
+                    "mini",
+                    "--input-root",
+                    str(stardict_root),
+                    "--output-root",
+                    str(kobo_root),
+                    "--emit-df-only",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            df_path = kobo_root / "moedict-mini" / "moedict_mini.df"
+            self.assertTrue(df_path.is_file())
+            df_text = df_path.read_text(encoding="utf-8")
+            self.assertEqual(df_text.count("@ "), 2)
+            self.assertIn("@ 臺灣\n<html>\n", df_text)
+            self.assertIn("@ 字典\n<html>\n", df_text)
+            self.assertIn("工具書<br/>換行測試", df_text)
+            self.assertIn('<hr class="moe-record"/>', df_text)
+
+            valid_kobo_zip = tmp / "valid.zip"
+            with zipfile.ZipFile(valid_kobo_zip, "w") as zf:
+                zf.writestr("words", b"marisa-trie-bytes")
+                zf.writestr("aa.html", b"<html><body>entry</body></html>")
+            self.assertEqual(build_moe_official_kobo.verify_kobo_zip(valid_kobo_zip), 1)
+
+            invalid_kobo_zip = tmp / "invalid.zip"
+            with zipfile.ZipFile(invalid_kobo_zip, "w") as zf:
+                zf.writestr("aa.html", b"<html><body>missing words</body></html>")
+            with self.assertRaises(ValueError):
+                build_moe_official_kobo.verify_kobo_zip(invalid_kobo_zip)
+
+    def test_package_moe_dicts_with_kobo_root(self) -> None:
+        datasets = json.loads((TOOLS_DIR / "moe_datasets.json").read_text(encoding="utf-8"))
+        base_url = "https://github.com/aminztw/pocketdictionary.koplugin/releases/download/dicts-latest"
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = pathlib.Path(tmpdir)
+            input_root = tmp / "dicts"
+            kobo_root = tmp / "kobo"
+            output_dir = tmp / "packages"
+
+            for idx, key in enumerate(DATASET_KEYS, start=1):
+                cfg = datasets[key]
+                dictionary = cfg["dictionary"]
+                stem = dictionary.replace("-", "_")
+                folder = input_root / dictionary
+                folder.mkdir(parents=True, exist_ok=True)
+                source_sha = hashlib.sha256(f"kobo-src-{key}".encode("utf-8")).hexdigest()
+                ifo_text = "\n".join(
+                    [
+                        "StarDict's dict ifo file",
+                        "version=2.4.2",
+                        f"wordcount={500 * idx}",
+                        "idxfilesize=50",
+                        f"bookname={cfg['bookname']}",
+                        f"description=資料版 {cfg['version']}；來源 SHA-256：{source_sha}",
+                        "sametypesequence=h",
+                    ]
+                ) + "\n"
+                (folder / f"{stem}.ifo").write_text(ifo_text, encoding="utf-8")
+                (folder / f"{stem}.idx").write_bytes(b"idx")
+                (folder / f"{stem}.dict.dz").write_bytes(b"dz")
+                (folder / "MOE_USAGE_INSTRUCTIONS.odt").write_bytes(b"odt")
+
+                kobo_dir = kobo_root / dictionary
+                kobo_dir.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(kobo_dir / f"{stem}.kobo.zip", "w") as zf:
+                    zf.writestr("words", f"trie-{key}".encode("utf-8"))
+                    zf.writestr("11.html", f"<html>{key}</html>".encode("utf-8"))
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "package_moe_dicts.py"),
+                    "--input-root",
+                    str(input_root),
+                    "--kobo-root",
+                    str(kobo_root),
+                    "--output-dir",
+                    str(output_dir),
+                    "--release-base-url",
+                    base_url,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            manifest = json.loads((output_dir / "dicts-manifest.json").read_text(encoding="utf-8"))
+            for entry in manifest["dictionaries"]:
+                key = entry["dataset"]
+                cfg = datasets[key]
+                kobo = entry["kobo"]
+                expected_archive = f"{cfg['archive_prefix']}-{cfg['version']}-kobo.zip"
+                kobo_zip_path = output_dir / expected_archive
+                kobo_sha_path = output_dir / f"{expected_archive}.sha256"
+
+                self.assertTrue(kobo_zip_path.is_file())
+                self.assertTrue(kobo_sha_path.is_file())
+                actual_sha = hashlib.sha256(kobo_zip_path.read_bytes()).hexdigest()
+                self.assertEqual(kobo["format"], "dicthtml")
+                self.assertEqual(kobo["archive"], expected_archive)
+                self.assertEqual(kobo["url"], f"{base_url}/{expected_archive}")
+                self.assertEqual(kobo["zip_size_bytes"], kobo_zip_path.stat().st_size)
+                self.assertEqual(kobo["zip_sha256"], actual_sha)
+                self.assertEqual(kobo["default_filename"], "dicthtml-zh-TW.zip")
+                self.assertEqual(
+                    kobo_sha_path.read_text(encoding="utf-8").strip(),
+                    f"{actual_sha}  {expected_archive}",
+                )
 
 
 if __name__ == "__main__":

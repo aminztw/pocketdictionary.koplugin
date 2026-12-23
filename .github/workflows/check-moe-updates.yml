@@ -30,6 +30,18 @@ jobs:
             --apply \
             --summary-out /tmp/moe-update-summary.md
           python3 tools/build_moe_official_stardict.py --dataset all --output-root /tmp/moe-verify-dicts
+          curl -fsSL "https://github.com/pgaskin/dictutil/releases/latest/download/dictgen-linux-64bit" \
+            -o /tmp/dictgen
+          chmod +x /tmp/dictgen
+          python3 tools/build_moe_official_kobo.py \
+            --dataset all \
+            --input-root /tmp/moe-verify-dicts \
+            --output-root /tmp/moe-verify-kobo \
+            --dictgen /tmp/dictgen
+          python3 tools/package_moe_dicts.py \
+            --input-root /tmp/moe-verify-dicts \
+            --kobo-root /tmp/moe-verify-kobo \
+            --output-dir /tmp/moe-verify-packages
           python3 -m py_compile tools/*.py
           python3 -m unittest -v tools/test_moe_tools.py
 
@@ -59,6 +71,8 @@ jobs:
             echo ""
             echo "Verified with:"
             echo "- \`python3 tools/build_moe_official_stardict.py --dataset all\`"
+            echo "- \`python3 tools/build_moe_official_kobo.py --dataset all\`"
+            echo "- \`python3 tools/package_moe_dicts.py --input-root /tmp/moe-verify-dicts --kobo-root /tmp/moe-verify-kobo --output-dir /tmp/moe-verify-packages\`"
             echo "- \`python3 -m py_compile tools/*.py\`"
             echo "- \`python3 -m unittest -v tools/test_moe_tools.py\`"
           } > /tmp/pr-body.md

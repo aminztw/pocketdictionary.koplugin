@@ -3257,6 +3257,332 @@ describe("zhdict dictionary manager", function()
         os.execute("rm -rf '" .. tmp .. "'")
         if not ok then error(err) end
     end)
+
+    it("exports and removes Android BOOX/HyRead native StarDict copies with optional .dict.dz unpacking", function()
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local cwd_pipe = assert(io.popen("pwd", "r"))
+        local cwd = (cwd_pipe:read("*l") or "."):gsub("/+$", "")
+        cwd_pipe:close()
+        local tmp = cwd .. "/.zhdict_native_android_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "/koreader/data/dict/moedict-mini' '"
+            .. tmp .. "/boox_dicts' '" .. tmp .. "/hyread_dict'")
+
+        local ok, err = pcall(function()
+            local src_dir = tmp .. "/koreader/data/dict/moedict-mini"
+            local ifo = assert(io.open(src_dir .. "/moedict_mini.ifo", "wb"))
+            ifo:write("StarDict's dict ifo file\nversion=2.4.2\nwordcount=1\nidxfilesize=10\nbookname=國語小字典\n")
+            ifo:close()
+            local idx = assert(io.open(src_dir .. "/moedict_mini.idx", "wb"))
+            idx:write("idx-bytes")
+            idx:close()
+            local raw_body = "<div>臺灣字典內容測試</div>"
+            local raw_tmp = src_dir .. "/plain.tmp"
+            local rf = assert(io.open(raw_tmp, "wb"))
+            rf:write(raw_body)
+            rf:close()
+            assert(os.execute("gzip -c '" .. raw_tmp .. "' > '" .. src_dir .. "/moedict_mini.dict.dz'"))
+            os.remove(raw_tmp)
+            local odt = assert(io.open(src_dir .. "/MOE_USAGE_INSTRUCTIONS.odt", "wb"))
+            odt:write("MOE-ODT")
+            odt:close()
+
+            local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+            local cmdOut = function(c)
+                local p = assert(io.popen(c, "r"))
+                local o = p:read("*a")
+                p:close()
+                return o
+            end
+            local lfs_stub = {
+                attributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    elseif f == "size" then
+                        return tonumber(cmdOut("wc -c < " .. shQuote(p) .. " 2>/dev/null"))
+                    end
+                    return nil
+                end,
+                symlinkattributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -L " .. shQuote(p) .. "; then printf link; elif test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    end
+                    return nil
+                end,
+                mkdir = function(p)
+                    local rc = os.execute("mkdir -p " .. shQuote(p))
+                    return rc == 0 or rc == true
+                end,
+                rmdir = function(p)
+                    local rc = os.execute("rmdir " .. shQuote(p) .. " 2>/dev/null")
+                    return rc == 0 or rc == true
+                end,
+                dir = function(p)
+                    local h = io.popen("ls -A " .. shQuote(p) .. " 2>/dev/null", "r")
+                    local list = {}
+                    if h then for line in h:lines() do list[#list + 1] = line end h:close() end
+                    local i = 0
+                    return function() i = i + 1 return list[i] end
+                end,
+            }
+
+            local android_dev = {
+                isAndroid = function() return true end,
+                isKobo = function() return false end,
+            }
+            local mgr = DictMgr:new{
+                koreader_dict_dir = tmp .. "/koreader/data/dict",
+                lfs = lfs_stub,
+                device = android_dev,
+                boox_dict_dir = tmp .. "/boox_dicts",
+                hyread_dict_dir = tmp .. "/hyread_dict",
+                android_brand_override = "boox",
+            }
+
+            assert.are.equal("android", mgr:getNativePlatform())
+            local boox_target = mgr:resolveAndroidNativeTarget({ preset = "auto" })
+            assert.are.equal("boox", boox_target.preset)
+            assert.are.equal(tmp .. "/boox_dicts", boox_target.dir)
+
+            local hyread_target = mgr:resolveAndroidNativeTarget({ preset = "hyread", unpack_dz = true })
+            assert.are.equal("hyread", hyread_target.preset)
+            assert.are.equal(tmp .. "/hyread_dict", hyread_target.dir)
+            assert.is_true(hyread_target.unpack_dz)
+
+            local scanned = mgr:scan()
+            assert.are.equal(1, #scanned)
+            local entry = scanned[1]
+
+            -- Export to BOOX (keeps .dict.dz and MOE usage instructions)
+            local ok_b, cnt_b, _, dst_b = mgr:exportToNativeAndroid(entry, boox_target.dir, { unpack_dz = false })
+            assert.is_true(ok_b, tostring(cnt_b))
+            assert.are.equal(tmp .. "/boox_dicts/moedict-mini", dst_b)
+            assert.is_true(mgr:hasNativeAndroidExport(entry, boox_target.dir))
+            local f_dz = io.open(dst_b .. "/moedict_mini.dict.dz", "rb")
+            assert(f_dz ~= nil, "BOOX export should contain .dict.dz")
+            f_dz:close()
+            local f_odt = io.open(dst_b .. "/MOE_USAGE_INSTRUCTIONS.odt", "rb")
+            assert(f_odt ~= nil, "BOOX export should preserve MOE_USAGE_INSTRUCTIONS.odt")
+            f_odt:close()
+
+            -- Export to HyRead with unpack_dz = true (decompresses .dict.dz -> .dict)
+            local ok_h, cnt_h, _, dst_h = mgr:exportToNativeAndroid(entry, hyread_target.dir, { unpack_dz = true })
+            assert.is_true(ok_h, tostring(cnt_h))
+            assert.is_true(mgr:hasNativeAndroidExport(entry, hyread_target.dir))
+            local f_plain = assert(io.open(dst_h .. "/moedict_mini.dict", "rb"))
+            local unpacked_content = f_plain:read("*a")
+            f_plain:close()
+            assert.are.equal(raw_body, unpacked_content)
+            assert.is_nil(io.open(dst_h .. "/moedict_mini.dict.dz", "rb"), "HyRead unpacked export should not leave .dict.dz")
+
+            -- Reject symlink destination and reject exporting inside koreader_dict_dir
+            assert(os.execute("ln -s '" .. tmp .. "/boox_dicts' '" .. tmp .. "/sym_dicts'"))
+            local ok_sym, err_sym = mgr:exportToNativeAndroid(entry, tmp .. "/sym_dicts", {})
+            assert.is_false(ok_sym)
+            assert.are.equal("symlink_path", err_sym)
+            local ok_in, err_in = mgr:exportToNativeAndroid(entry, tmp .. "/koreader/data/dict", {})
+            assert.is_false(ok_in)
+            assert.are.equal("unsafe_path", err_in)
+
+            -- Remove BOOX export safely and verify original KOReader dictionary remains untouched
+            local ok_rm, rm_cnt = mgr:removeNativeAndroidExport(entry, boox_target.dir)
+            assert.is_true(ok_rm)
+            assert.is_true(rm_cnt >= 3)
+            assert.is_false(mgr:hasNativeAndroidExport(entry, boox_target.dir))
+            local f_orig = io.open(src_dir .. "/moedict_mini.ifo", "rb")
+            assert(f_orig ~= nil, "KOReader dictionary must remain untouched after removing native export")
+            f_orig:close()
+        end)
+
+        os.execute("rm -rf '" .. tmp .. "'")
+        if not ok then error(err) end
+    end)
+
+    it("parses Kobo manifest packages and installs, switches slot filename, and removes Kobo native dictionary", function()
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local cwd_pipe = assert(io.popen("pwd", "r"))
+        local cwd = (cwd_pipe:read("*l") or "."):gsub("/+$", "")
+        cwd_pipe:close()
+        local tmp = cwd .. "/.zhdict_native_kobo_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "/koreader/data/dict' '" .. tmp .. "/kobo_custom'")
+
+        local ok, err = pcall(function()
+            local fake_kobo_bytes = "PK\003\004mock-kobo-dicthtml-zip-content"
+            local fake_kobo_sha = string.rep("a", 64)
+            local manifest_json = [[{
+              "schema_version": 1,
+              "updated_at": "2026-10-01T00:00:00Z",
+              "dictionaries": [
+                {
+                  "id": "moedict",
+                  "dataset": "revised",
+                  "folder": "moedict",
+                  "stem": "moedict",
+                  "bookname": "教育部重編國語辭典修訂本",
+                  "version": "2015_20260929",
+                  "order": 1,
+                  "recommended": true,
+                  "wordcount": 161182,
+                  "zip_size_bytes": 100,
+                  "zip_sha256": "]] .. string.rep("b", 64) .. [[",
+                  "url": "https://example.invalid/moedict.zip",
+                  "kobo": {
+                    "format": "dicthtml",
+                    "archive": "moedict-revised-2015_20260929-kobo.zip",
+                    "url": "https://example.invalid/moedict-revised-2015_20260929-kobo.zip",
+                    "zip_size_bytes": ]] .. tostring(#fake_kobo_bytes) .. [[,
+                    "zip_sha256": "]] .. fake_kobo_sha .. [[",
+                    "default_filename": "dicthtml-zh-TW.zip"
+                  }
+                }
+              ]
+            }]]
+
+            local decoded = {
+                schema_version = 1,
+                updated_at = "2026-10-01T00:00:00Z",
+                dictionaries = {
+                    {
+                        id = "moedict",
+                        dataset = "revised",
+                        folder = "moedict",
+                        stem = "moedict",
+                        bookname = "教育部重編國語辭典修訂本",
+                        version = "2015_20260929",
+                        order = 1,
+                        recommended = true,
+                        wordcount = 161182,
+                        zip_size_bytes = 100,
+                        zip_sha256 = string.rep("b", 64),
+                        url = "https://example.invalid/moedict.zip",
+                        kobo = {
+                            format = "dicthtml",
+                            archive = "moedict-revised-2015_20260929-kobo.zip",
+                            url = "https://example.invalid/moedict-revised-2015_20260929-kobo.zip",
+                            zip_size_bytes = #fake_kobo_bytes,
+                            zip_sha256 = fake_kobo_sha,
+                            default_filename = "dicthtml-zh-TW.zip",
+                        },
+                    },
+                },
+            }
+
+            local parsed, parse_err = DictMgr.parseOfficialManifest(manifest_json, function() return decoded end)
+            assert(parsed ~= nil, tostring(parse_err))
+            assert.are.equal(1, #parsed.dictionaries)
+            local item = parsed.dictionaries[1]
+            assert(type(item.kobo) == "table")
+            assert.are.equal("dicthtml-zh-TW.zip", item.kobo.default_filename)
+            assert.are.equal(fake_kobo_sha, item.kobo.zip_sha256)
+
+            local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+            local cmdOut = function(c)
+                local p = assert(io.popen(c, "r"))
+                local o = p:read("*a")
+                p:close()
+                return o
+            end
+            local lfs_stub = {
+                attributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    elseif f == "size" then
+                        return tonumber(cmdOut("wc -c < " .. shQuote(p) .. " 2>/dev/null"))
+                    end
+                    return nil
+                end,
+                symlinkattributes = function(p, f)
+                    if f == "mode" then
+                        return cmdOut("if test -L " .. shQuote(p) .. "; then printf link; elif test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi"):match("^%S+$")
+                    end
+                    return nil
+                end,
+                mkdir = function(p)
+                    local rc = os.execute("mkdir -p " .. shQuote(p))
+                    return rc == 0 or rc == true
+                end,
+                rmdir = function(p)
+                    local rc = os.execute("rmdir " .. shQuote(p) .. " 2>/dev/null")
+                    return rc == 0 or rc == true
+                end,
+                dir = function(p)
+                    local h = io.popen("ls -A " .. shQuote(p) .. " 2>/dev/null", "r")
+                    local list = {}
+                    if h then for line in h:lines() do list[#list + 1] = line end h:close() end
+                    local i = 0
+                    return function() i = i + 1 return list[i] end
+                end,
+            }
+
+            local kobo_dev = {
+                isKobo = function() return true end,
+                isAndroid = function() return false end,
+            }
+            local payload_to_serve = fake_kobo_bytes
+            local sha_to_return = fake_kobo_sha
+            local mgr = DictMgr:new{
+                koreader_dict_dir = tmp .. "/koreader/data/dict",
+                kobo_custom_dict_dir = tmp .. "/kobo_custom",
+                lfs = lfs_stub,
+                device = kobo_dev,
+                http_request = function(_, opts)
+                    local fh = assert(io.open(opts.dest_path, "wb"))
+                    fh:write(payload_to_serve)
+                    fh:close()
+                    return true, #payload_to_serve
+                end,
+                sha256_file = function() return sha_to_return, nil end,
+            }
+
+            assert.are.equal("kobo", mgr:getNativePlatform())
+            local st0 = mgr:getKoboNativeStatus(nil, "dicthtml-zh-TW.zip")
+            assert.is_false(st0.installed)
+
+            -- Bad checksum must fail and leave custom-dict clean
+            sha_to_return = string.rep("f", 64)
+            local ok_bad, err_bad = mgr:installKoboNativeDict(item, "dicthtml-zh-TW.zip")
+            assert.is_false(ok_bad)
+            assert.are.equal("checksum_mismatch", err_bad)
+
+            -- Valid install to dicthtml-zh-TW.zip
+            sha_to_return = fake_kobo_sha
+            local ok_i, res1 = mgr:installKoboNativeDict(item, "dicthtml-zh-TW.zip")
+            assert.is_true(ok_i, tostring(res1))
+            assert.are.equal("dicthtml-zh-TW.zip", res1.filename)
+            assert.are.equal(tmp .. "/kobo_custom/dicthtml-zh-TW.zip", res1.path)
+
+            local st1 = mgr:getKoboNativeStatus(res1, "dicthtml-zh-TW.zip")
+            assert.is_true(st1.installed)
+            assert.is_false(st1.external_untracked)
+            assert.are.equal("moedict", st1.meta.id)
+
+            -- Switch slot filename to dicthtml-zh.zip and ensure previous plugin-managed file is removed
+            local ok_i2, res2 = mgr:installKoboNativeDict(item, "dicthtml-zh.zip", { previous_meta = res1 })
+            assert.is_true(ok_i2, tostring(res2))
+            assert.are.equal("dicthtml-zh.zip", res2.filename)
+            assert.is_nil(io.open(tmp .. "/kobo_custom/dicthtml-zh-TW.zip", "rb"),
+                "switching Kobo slot filename should remove previous plugin-managed file")
+            local f_zh = io.open(tmp .. "/kobo_custom/dicthtml-zh.zip", "rb")
+            assert(f_zh ~= nil)
+            f_zh:close()
+
+            -- Reject non-whitelisted filename removal
+            local ok_inv, err_inv = mgr:removeKoboNativeDict("../evil.zip")
+            assert.is_false(ok_inv)
+            assert.are.equal("invalid_kobo_filename", err_inv)
+
+            -- Remove cleanly
+            local ok_rm, rm_n = mgr:removeKoboNativeDict("dicthtml-zh.zip")
+            assert.is_true(ok_rm)
+            assert.are.equal(1, rm_n)
+            local st2 = mgr:getKoboNativeStatus(nil, "dicthtml-zh.zip")
+            assert.is_false(st2.installed)
+        end)
+
+        os.execute("rm -rf '" .. tmp .. "'")
+        if not ok then error(err) end
+    end)
 end)
 
 if standalone then

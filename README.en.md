@@ -70,6 +70,9 @@ Use the full-screen **Manage dictionaries** view to scan, enable, disable, downl
 - Toggle any installed dictionary **In use** / **Paused** with one tap, or tap a dictionary card for details and removal.
 - External dictionary roots (`koreader/data/dict/`) and any legacy plugin-bundled dictionaries are scanned automatically.
 - StarDict folders placed manually via USB (including standalone ZIPs from [`dicts-latest`](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest)) must contain files such as `.ifo`, `.idx`, and `.dict.dz`.
+- **Native e-reader integration**:
+  - **BOOX / HyRead (Android)**: Tap any installed dictionary card to export or remove a native StarDict copy (defaults to `/storage/emulated/0/dicts` on BOOX and `/storage/emulated/0/Dict` on HyRead, with custom folder and `.dict.dz` unpacking options under **More → Native reader dictionary settings**).
+  - **Kobo (Nickel)**: Under **Chinese (MOE)**, choose any MOE dictionary and tap **Set as Kobo native dictionary** to download the SHA-256-verified Kobo `dicthtml` package into `.kobo/custom-dict/dicthtml-zh-TW.zip` (switchable to `dicthtml-zh.zip` under **More → Kobo native dictionary settings**). Exit KOReader or reboot to load it in Nickel.
 
 ## Settings
 
