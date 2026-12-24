@@ -23,11 +23,31 @@ jobs:
 
       - name: Run Lua syntax checks and unit tests
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
             luajit -bl "$f" /dev/null
           done
           luajit spec/zhdict_converter_spec.lua
           luajit spec/zhdict_plugin_spec.lua
+          luajit spec/zhdict_updater_spec.lua
+
+      - name: Verify _meta.lua version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+          tag = os.environ["TAG"]
+          expected = tag[1:] if tag.startswith("v") else tag
+          text = pathlib.Path("_meta.lua").read_text(encoding="utf-8")
+          m = re.search(r'version\s*=\s*"([^"]+)"', text)
+          if not m:
+              sys.exit("Missing version field in _meta.lua")
+          actual = m.group(1)
+          if actual != expected:
+              sys.exit(f"_meta.lua version ({actual}) does not match tag ({tag})")
+          print(f"Verified _meta.lua version == {actual}")
+          PY
 
       - name: Package pocketdictionary.koplugin.zip
         run: |
@@ -41,6 +61,7 @@ jobs:
             zhdict_history.lua \
             zhdict_fonts.lua \
             zhdict_dictmgr.lua \
+            zhdict_updater.lua \
             zhdict_ui.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
@@ -65,6 +86,7 @@ jobs:
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_history.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_fonts.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_updater.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_tables.tsv'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/resources/zhdict_emblem.svg'
@@ -72,6 +94,45 @@ jobs:
             echo "Unexpected development or metadata files found in zip"
             exit 1
           fi
+
+      - name: Generate plugin-manifest.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, re
+          text = pathlib.Path("_meta.lua").read_text(encoding="utf-8")
+          m = re.search(r'version\s*=\s*"([^"]+)"', text)
+          if not m:
+              raise SystemExit("Missing version field in _meta.lua")
+          meta_ver = m.group(1)
+          tag_env = os.environ.get("TAG", "")
+          version = tag_env[1:] if tag_env.startswith("v") else meta_ver
+          zip_path = pathlib.Path("dist/pocketdictionary.koplugin.zip")
+          sha_line = pathlib.Path("dist/pocketdictionary.koplugin.zip.sha256").read_text(encoding="utf-8").strip()
+          sha256 = sha_line.split()[0].lower()
+          manifest = {
+              "schema_version": 1,
+              "id": "pocketdictionary",
+              "folder": "pocketdictionary.koplugin",
+              "version": version,
+              "tag": f"v{version}",
+              "zip_url": f"https://github.com/aminztw/pocketdictionary.koplugin/releases/download/v{version}/pocketdictionary.koplugin.zip",
+              "zip_sha256": sha256,
+              "zip_size_bytes": zip_path.stat().st_size,
+              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "release_notes_i18n": {
+                  "zh_TW": f"隨身辭典外掛正式版本 v{version}",
+                  "zh_CN": f"随身词典插件正式版本 v{version}",
+                  "en": f"Pocket Dictionary plugin v{version}",
+                  "ja": f"Pocket Dictionary プラグイン v{version}",
+                  "ko": f"Pocket Dictionary 플러그인 v{version}",
+              },
+          }
+          out = pathlib.Path("dist/plugin-manifest.json")
+          out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(out.read_text(encoding="utf-8"))
+          PY
 
       - name: Upload workflow artifact
         if: github.event_name == 'workflow_dispatch'
@@ -82,6 +143,7 @@ jobs:
           path: |
             dist/pocketdictionary.koplugin.zip
             dist/pocketdictionary.koplugin.zip.sha256
+            dist/plugin-manifest.json
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -123,11 +185,11 @@ jobs:
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" \
-              dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 \
+              dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 dist/plugin-manifest.json \
               --clobber
           else
             gh release create "${TAG}" \
-              dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 \
+              dist/pocketdictionary.koplugin.zip dist/pocketdictionary.koplugin.zip.sha256 dist/plugin-manifest.json \
               --title "${TAG}" \
               --notes "${NOTES}"
           fi
