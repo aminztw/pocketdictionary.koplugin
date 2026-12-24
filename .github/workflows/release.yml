@@ -168,6 +168,10 @@ jobs:
           - **BOOX / HyRead（Android）**：可將已安裝的 StarDict 字典（含教育部中文與多語字典）一鍵匯出至閱讀器原生字典資料夾（BOOX `/storage/emulated/0/dicts`、HyRead `/storage/emulated/0/Dict` 或自訂路徑），並支援展開 `.dict.dz` 以提升 HyRead 相容性。
           - 下載、複製或刪除字典後會即時刷新 KOReader 原生「管理字典」快取。
 
+          ### 外掛線上更新 / Built-in Plugin Self-Updater
+          - 新增獨立版外掛自我更新功能：於右上角更多選單（`⋯`）點選 **「檢查外掛更新 / Check for plugin updates」**，透過 HTTPS 讀取 `plugin-manifest.json` 檢查新版並自動比對 SHA-256 校驗碼與所有 `.lua` 檔案語法（`loadfile()`）。
+          - 採用同磁碟區原子置換更新與自動回滾機制，更新過程保留 `dicts/` 字典資料夾；沿用 Kobo 離線狀態 Wi-Fi 防呆提示，若偵測到目前為 KOReader TW 內建版則會先顯示提醒。
+
           ### 安裝方式 / Installation
           1. 下載上方 `pocketdictionary.koplugin.zip` 並解壓縮。
           2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到設備的 KOReader `plugins/` 目錄：
