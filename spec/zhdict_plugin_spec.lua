@@ -267,6 +267,7 @@ package.preload["ui/widget/button"] = function()
             background = self.background or 255,
             radius = self.radius,
         }
+        self[1] = self.frame
     end
     return Button
 end
@@ -3153,6 +3154,27 @@ describe("zhdict dictionary manager", function()
             -- their opaque white background and keep non-zero padding so corners are never chopped.
             assert.is_nil(inner_btn.frame.background,
                 "buildChoicePill inner Button must clear opaque frame.background")
+
+            -- Transparent buttons must use symmetric widgetInvert instead of widgetRepaint
+            -- so e-ink tap feedback never leaves black text on a black rectangle.
+            inner_btn.frame.dimen = { x = 10, y = 20, w = 100, h = 40 }
+            inner_btn.enabled = true
+            local target_um = package.loaded["ui/uimanager"]
+            local orig_invert = target_um.widgetInvert
+            local orig_repaint = target_um.widgetRepaint
+            local invert_calls, repaint_calls = 0, 0
+            target_um.widgetInvert = function() invert_calls = invert_calls + 1 end
+            target_um.widgetRepaint = function() repaint_calls = repaint_calls + 1 end
+            inner_btn:_doFeedbackHighlight()
+            assert.is_true(inner_btn.frame.invert)
+            assert.are.equal(1, invert_calls)
+            assert.are.equal(0, repaint_calls)
+            inner_btn:_undoFeedbackHighlight(false)
+            assert.is_false(inner_btn.frame.invert)
+            assert.are.equal(2, invert_calls)
+            assert.are.equal(0, repaint_calls)
+            target_um.widgetInvert = orig_invert
+            target_um.widgetRepaint = orig_repaint
 
             win.backend = {
                 listDictionaries = function() return { "Sample" } end,
