@@ -2,6 +2,10 @@
 
 繁體中文 | [English](README.en.md)
 
+![KOReader Plugin](https://img.shields.io/badge/KOReader-Plugin-2ea44f)
+![Devices](https://img.shields.io/badge/Devices-Kindle%20%7C%20Kobo%20%7C%20Android-blue)
+![License](https://img.shields.io/badge/License-GPLv3-lightgrey)
+
 **在 KOReader 裡直接下載、離線查教育部辭典與多語字典，不用再自己找字典檔接電腦傳了。**
 
 裝好外掛後，連上 Wi-Fi 就能下載《重編國語辭典（萌典）》、《簡編本》、《成語典》、《小字典》與常見英日韓字典。看簡體書時會自動幫忙找繁體詞條，也能順手把字典安裝給 **Kobo、BOOX、HyRead 原生閱讀器**使用。
@@ -13,14 +17,14 @@
   </tr>
 </table>
 
-## 主要能解決什麼問題
+## 📖 主要能解決什麼問題
 
 - **不用自己找字典檔**：外掛內建下載頁面，連 Wi-Fi 就能抓教育部四部官方辭典和精選多語字典；下載前會先檢查剩餘空間，畫面上會即時顯示下載進度、點一下就能取消，裝完完全離線可用。
 - **簡體書也能查繁體辭典**：查 `头发` 會帶出 `頭髮`，查 `发` 會補上 `發／髮`，常見台灣異體字與兒化音也會自動處理；英文則支援詞形還原（`running` → `run`、`went` → `go`）。
 - **也能同步給原生閱讀器**：除了 KOReader，還可以直接把教育部辭典裝進 **Kobo** 原生書櫃，或把字典匯出給 **BOOX、HyRead** 原生系統使用。
 - **全螢幕好讀，不影響平常看書**：大字級、可調介面與釋義字型、支援歷史紀錄、收藏與交叉引用跳查。平常翻頁閱讀不會掛載額外常駐功能，速度跟原本一樣。
 
-## 安裝與下載字典
+## 📥 安裝與下載字典
 
 ### 1. 下載外掛
 
@@ -54,12 +58,12 @@
 可至 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 下載教育部字典 ZIP，或準備任何包含 `.ifo`、`.idx`、`.dict.dz` 的 StarDict 字典資料夾，解壓後放進設備的 `koreader/data/dict/`，再回到外掛點 **管理字典 → 更多 → 重新掃描字典** 即可。
 </details>
 
-## 把字典同步到原生閱讀器
+## 📱 把字典同步到原生閱讀器
 
 - **Kobo（Nickel 原生書櫃）**：在 **管理字典 → 下載中文** 點任一部教育部辭典，選 **設為 Kobo 原生字典**，外掛會自動下載並安裝到 `.kobo/custom-dict/dicthtml-TW.zip`（如需改用 `dicthtml-zh.zip`／`dicthtml-zh-TW.zip` 或移除，可到 **更多 → Kobo 原生字典設定**）。離開 KOReader 回到 Kobo（或重開機）後，在書裡長按字詞即可查詢；原生介面會顯示為「客製化／TW」。
 - **BOOX（文石）／HyRead Gaze（Android）**：在 **管理字典 → 已安裝** 點開字典詳情，選 **匯出到閱讀器原生字典**，預設對應 BOOX（`/storage/emulated/0/dicts`）或 HyRead（`/storage/emulated/0/Dict`）。也可在 **更多 → 閱讀器原生字典設定** 自訂路徑，或啟用 `.dict.dz` 解壓模式（HyRead 用）。
 
-## 設定與自訂
+## ⚙️ 設定與自訂
 
 點右上角選單 → **設定**（分為「外觀與語言」與「中文查詞」兩頁），可以調整：
 
@@ -70,7 +74,7 @@
 
 首頁底部的 **說明** 也有 5 種語言的操作教學。
 
-## 常見問題
+## ❓ 常見問題
 
 <details>
 <summary>裝好後找不到外掛？</summary>
@@ -96,7 +100,7 @@
 不會。內部設定鍵名仍維持 `zhdict_*`，升級或從舊版搬過來都能直接沿用。
 </details>
 
-## 適用環境與相關外掛
+## 🔗 適用環境與相關外掛
 
 適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中直排版 [KOReader-TW](https://github.com/aminztw/koreader-tw)（已內建本外掛），支援 Kindle、Kobo 與 Android 常見安裝路徑。
 
@@ -104,7 +108,7 @@
 - [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) — 連 Wi-Fi 下載並管理繁中、簡轉繁與注音字型
 - [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) — 離線繁體中文注音輸入法
 
-## 進階與授權
+## 📄 進階與授權
 
 技術架構、測試、字典建置、SHA-256 驗證與打包流程請見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
 
