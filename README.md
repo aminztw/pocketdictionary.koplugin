@@ -105,6 +105,7 @@
 適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中直排版 [KOReader-TW](https://github.com/aminztw/koreader-tw)（已內建本外掛），支援 Kindle、Kobo 與 Android 常見安裝路徑。
 
 同系列可搭配使用的 KOReader 外掛：
+- [kaijuan.koplugin](https://github.com/aminztw/kaijuan.koplugin) — 連 Wi-Fi 搜尋、逛書架與下載合法中文電子書（寶島書庫、維基文庫、古騰堡中文書庫、公開數位圖書館與私人 OPDS）
 - [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) — 連 Wi-Fi 下載並管理繁中、簡轉繁與注音字型
 - [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) — 離線繁體中文注音輸入法
 
