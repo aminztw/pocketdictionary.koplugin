@@ -35,7 +35,7 @@ local translations = {
         ["Follow KOReader"] = "跟隨系統",
         ["Pocket Dictionary"] = "隨身辭典",
         ["Standalone offline dictionary with Chinese Traditional/Simplified, variant-character, and erhua lookup."] =
-            "獨立離線隨身辭典，支援多字典查詢、繁簡互通、台灣異體字與兒化音轉換；不掛載背景鉤子，不影響日常閱讀與翻頁。",
+            "全螢幕離線隨身辭典，支援線上下載教育部與多語字典、繁簡互通與異體字查詢，不影響日常閱讀翻頁。",
         ["Standalone offline Chinese dictionary with Traditional/Simplified, variant-character, and erhua lookup."] =
             "獨立離線隨身辭典，支援多字典查詢、繁簡互通、台灣異體字與兒化音轉換；不掛載背景鉤子，不影響日常閱讀與翻頁。",
         ["Search"] = "查新詞",
@@ -468,7 +468,7 @@ local translations = {
         ["Follow KOReader"] = "跟随系统",
         ["Pocket Dictionary"] = "随身词典",
         ["Standalone offline dictionary with Chinese Traditional/Simplified, variant-character, and erhua lookup."] =
-            "独立离线随身词典，支持多词典查询、繁简互通、异体字与儿化音转换；不挂载后台钩子，不影响日常阅读与翻页。",
+            "全屏离线随身词典，支持在线下载多语与中文词典、繁简互通与异体字查询，不影响日常阅读翻页。",
         ["Standalone offline Chinese dictionary with Traditional/Simplified, variant-character, and erhua lookup."] =
             "独立离线随身词典，支持多词典查询、繁简互通、异体字与儿化音转换；不挂载后台钩子，不影响日常阅读与翻页。",
         ["Search"] = "查新词",

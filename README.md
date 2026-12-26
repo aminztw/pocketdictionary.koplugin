@@ -2,145 +2,112 @@
 
 繁體中文 | [English](README.en.md)
 
-在 KOReader 裡，多一本真正屬於自己的辭典。
+**在 KOReader 裡直接下載、離線查教育部辭典與多語字典，不用再自己找字典檔接電腦傳了。**
 
-**Pocket Dictionary** 是可離線使用的全螢幕辭典外掛。找中文、英文、日文或你喜歡的其他語言，都不必離開閱讀器；沒有網路也能查，支援繁簡候選、詞形還原、歷史紀錄與收藏。
+裝好外掛後，連上 Wi-Fi 就能下載《重編國語辭典（萌典）》、《簡編本》、《成語典》、《小字典》與常見英日韓字典。看簡體書時會自動幫忙找繁體詞條，也能順手把字典安裝給 **Kobo、BOOX、HyRead 原生閱讀器**使用。
 
-## 為什麼值得安裝
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/kindle-pocket-dictionary.png" width="280" alt="Pocket Dictionary 實際首頁截圖"><br><sub>搜尋首頁（字型與版面依設備調整）</sub></td>
+    <td align="center"><img src="docs/images/kindle-pocket-dictionary-result.png" width="280" alt="Pocket Dictionary 實際查詢結果截圖"><br><sub>查詢「圖書館」結果頁</sub></td>
+  </tr>
+</table>
 
-- **閱讀不中斷**：在書架、閱讀畫面或反白字詞時直接開啟，不必切換手機或連網搜尋。
-- **真正離線**：字典安裝在設備裡，旅途中、飛航模式或沒有 Wi-Fi 都能查。
-- **看得見的清楚**：全螢幕、大字級與可調字體，適合 Kindle、Kobo 等電子紙閱讀器。
-- **中文繁簡一次搞定**：查 `头发` 可找到 `頭髮`，查 `发` 也會補上 `發／髮` 等候選；常見異體字與兒化音也會自動協助。
-- **英文也好查**：`running` 可找到 `run`，`went` 可找到 `go`。
-- **越查越順手**：最近查過、我的收藏、字典切換與釋義交叉引用都集中在同一個畫面。
-- **不拖慢日常閱讀**：平常不掛載閱讀背景功能，翻頁與看書維持 KOReader 原本的速度。
+## 主要能解決什麼問題
 
-## 下載
+- **不用自己找字典檔**：外掛內建下載頁面，連 Wi-Fi 就能抓教育部四部官方辭典和精選多語字典；下載前會先檢查剩餘空間，畫面上會即時顯示下載進度、點一下就能取消，裝完完全離線可用。
+- **簡體書也能查繁體辭典**：查 `头发` 會帶出 `頭髮`，查 `发` 會補上 `發／髮`，常見台灣異體字與兒化音也會自動處理；英文則支援詞形還原（`running` → `run`、`went` → `go`）。
+- **也能同步給原生閱讀器**：除了 KOReader，還可以直接把教育部辭典裝進 **Kobo** 原生書櫃，或把字典匯出給 **BOOX、HyRead** 原生系統使用。
+- **全螢幕好讀，不影響平常看書**：大字級、可調介面與釋義字型、支援歷史紀錄、收藏與交叉引用跳查。平常翻頁閱讀不會掛載額外常駐功能，速度跟原本一樣。
 
-前往 [Releases](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) 下載單一輕量安裝檔：
+## 安裝與下載字典
 
-- **`pocketdictionary.koplugin.zip`**（約 200 KB）：包含完整外掛功能與 OpenCC 離線繁簡／異體字轉換資料。
+### 1. 下載外掛
 
-### 取得教育部官方中文辭典
+直接下載最新版：**[pocketdictionary.koplugin.zip](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip)**（約 200 KB，也可至 [Releases 頁面](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) 查看版本紀錄）。
 
-安裝外掛後，不需另外下載大型壓縮檔：
+在電腦上解壓縮後，會得到 `pocketdictionary.koplugin/` 資料夾。
 
-1. 開啟外掛後，直接點擊首頁的 **「下載官方中文辭典」**（或進入 **管理字典 → 下載中文**）。
-2. 在連接 Wi-Fi 的狀態下，依需求一鍵下載教育部《重編國語辭典修訂本（萌典）》、《國語辭典簡編本》、《教育部成語典》或《國語小字典》；下載過程會顯示 3 階段進度與即時下載百分比（點擊畫面可隨時取消），並自動進行 SHA-256 檔案驗證與安裝。
-3. 下載完成後即可**完全離線使用**，日後隨時可點擊 **「檢查更新」** 取得新版字典，不必重新安裝外掛。
+### 2. 放進 KOReader
 
-> 如需透過 USB 手動離線複製字典，也可以前往 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 下載各字典 ZIP 檔，解壓縮後將字典資料夾複製到設備的 `koreader/data/dict/` 目錄。
+把整個 `pocketdictionary.koplugin/` 資料夾複製到對應位置：
 
-## 三步安裝
+- **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
+- **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`（看不到 `.adds` 的話，請先在電腦開啟「顯示隱藏檔案」）
+- **Android**：`/sdcard/koreader/plugins/pocketdictionary.koplugin/`
 
-1. 下載上方 `pocketdictionary.koplugin.zip` 並解壓縮。
-2. 將整個 `pocketdictionary.koplugin/` 資料夾複製到 KOReader 的 `plugins/`：
-   - **Kindle**：`koreader/plugins/pocketdictionary.koplugin/`
-   - **Kobo**：`.adds/koreader/plugins/pocketdictionary.koplugin/`
-   - **Android**：`/sdcard/koreader/plugins/pocketdictionary.koplugin/`
-3. 重新啟動 KOReader。
+> **從舊版 `zhdict.koplugin` 升級**：請先移除或改名舊的 `zhdict.koplugin/`，避免兩份外掛一起載入；原本的設定、歷史與收藏都會保留。
 
-完成後，從 **🔍 搜尋 → 隨身辭典** 開啟。
+### 3. 重啟並開啟
 
-### 從舊版 `zhdict.koplugin` 升級
+重新啟動 KOReader，從 **搜尋 → 隨身辭典** 開啟。閱讀時也可以反白字詞直接選 **隨身辭典**，或在手勢管理／QuickMenu 綁定快速開啟。
 
-先移除或改名舊的 `zhdict.koplugin/`，再安裝 `pocketdictionary.koplugin/`，避免兩份外掛一起載入。原有的偏好、歷史與收藏會保留。
+### 4. 在外掛裡下載字典
 
-## 開始使用
+1. 連上 Wi-Fi，點首頁的 **下載官方中文辭典**（或進入 **管理字典 → 下載中文／下載多語**）。
+2. 選想裝的字典，下載完成並驗證後就會自動加入清單，之後離線都能查。
+3. 日後在 **下載中文** 頁面點 **檢查更新** 即可更新教育部辭典，不用重裝外掛。
 
-### 直接查字
+<details>
+<summary>習慣用 USB 手動放字典檔？</summary>
 
-1. 開啟 **🔍 搜尋 → 隨身辭典**。
-2. 點搜尋框並輸入字詞。
-3. 透過結果中的「參見／也作／似／反」連結繼續查，或按星號加入收藏。
+可至 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 下載教育部字典 ZIP，或準備任何包含 `.ifo`、`.idx`、`.dict.dz` 的 StarDict 字典資料夾，解壓後放進設備的 `koreader/data/dict/`，再回到外掛點 **管理字典 → 更多 → 重新掃描字典** 即可。
+</details>
 
-閱讀時也可以反白字詞，直接選擇 **「隨身辭典」**；常用者還可以在 KOReader 手勢管理或 QuickMenu 綁定開啟。
+## 把字典同步到原生閱讀器
 
-<p align="center">
-  <img src="docs/images/kindle-pocket-dictionary.png" width="520" alt="Pocket Dictionary 實際首頁截圖">
-  <br>
-  <sub>實際搜尋首頁截圖；字體、間距與按鈕版面會依設備與設定調整。</sub>
-</p>
+- **Kobo（Nickel 原生書櫃）**：在 **管理字典 → 下載中文** 點任一部教育部辭典，選 **設為 Kobo 原生字典**，外掛會自動下載並安裝到 `.kobo/custom-dict/dicthtml-TW.zip`（如需改用 `dicthtml-zh.zip`／`dicthtml-zh-TW.zip` 或移除，可到 **更多 → Kobo 原生字典設定**）。離開 KOReader 回到 Kobo（或重開機）後，在書裡長按字詞即可查詢；原生介面會顯示為「客製化／TW」。
+- **BOOX（文石）／HyRead Gaze（Android）**：在 **管理字典 → 已安裝** 點開字典詳情，選 **匯出到閱讀器原生字典**，預設對應 BOOX（`/storage/emulated/0/dicts`）或 HyRead（`/storage/emulated/0/Dict`）。也可在 **更多 → 閱讀器原生字典設定** 自訂路徑，或啟用 `.dict.dz` 解壓模式（HyRead 用）。
 
-<p align="center">
-  <img src="docs/images/kindle-pocket-dictionary-result.png" width="520" alt="Pocket Dictionary 實際查詢結果截圖">
-  <br>
-  <sub>實際查詢「圖書館」的結果頁截圖；釋義與欄位會依字典內容調整。</sub>
-</p>
+## 設定與自訂
 
-### 新增其他字典
+點右上角選單 → **設定**（分為「外觀與語言」與「中文查詞」兩頁），可以調整：
 
-外掛支援 KOReader 使用的 StarDict 字典。最簡單的方式是在全螢幕卡片式的 **「管理字典」** 切換上方分頁：
-
-- **已安裝**：一眼檢視並單鍵啟用／暫停各本字典，多本字典自動分頁顯示。
-- **下載中文**：可直接線上下載教育部官方四部辭典，含即時下載進度、SHA-256 驗證與 **「檢查更新」**。
-- **下載多語**：精選自 KOReader 官方目錄，支援語言分類篩選、即時下載進度與自動解壓安裝。
-
-也可以透過 USB 手動將 [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) 的獨立字典包，或任何含 `.ifo`、`.idx`、`.dict.dz` 的 StarDict 字典資料夾放到：
-
-- `koreader/data/dict/`
-- Kobo、Kindle 的相對位置會依你的 KOReader 安裝位置而定
-
-放好後，回到 **「管理字典 → 更多 → 重新掃描字典」** 即可。
-
-### 同步到閱讀器原生系統（Kobo／BOOX／HyRead）
-
-除了在 KOReader 內使用，外掛也支援將字典安裝到部分閱讀器的原生系統：
-
-- **BOOX（文石）／HyRead Gaze（Android）**：在 **「管理字典 → 已安裝」** 點任一字典進入詳情，選擇 **「匯出到閱讀器原生字典」**，外掛會依裝置自動對應 BOOX（`/storage/emulated/0/dicts`）或 HyRead（`/storage/emulated/0/Dict`），亦可至 **「更多 → 閱讀器原生字典設定」** 自訂路徑或啟用 `.dict.dz` 解壓相容模式（HyRead 用）。
-- **Kobo（Nickel 原生系統）**：在 **「管理字典 → 下載中文」** 點任一部教育部辭典，可選擇 **「設為 Kobo 原生字典」**，自動下載 Kobo 專用 `dicthtml` 格式、驗證 SHA-256 並寫入 `.kobo/custom-dict/dicthtml-TW.zip`（可在 **「更多 → Kobo 原生字典設定」** 切換為 `dicthtml-zh.zip`／`dicthtml-zh-TW.zip` 或移除）；離開 KOReader 回到 Kobo 或重新開機後，直接開書長按字詞即可使用（Kobo 原生選單會顯示為「客製化／TW」，不會顯示原辭典書名）。
-
-### 調整閱讀體驗
-
-點右上角選單 → **設定**，全螢幕分為 **「外觀與語言」** 與 **「中文查詞」** 兩個分頁，可以調整：
-
-- 釋義字級（預設四檔＋±2 微調）與介面字級
-- 介面字體與釋義字體（並提供一鍵恢復預設字體）
+- 釋義字級（四檔預設＋`±2` 微調）與介面字級
+- 介面字型與釋義字型（可一鍵恢復預設）
 - 介面語言（繁體中文／簡體中文／English／日本語／한국어）
-- 繁簡查詢方向、異體字、兒化音與釋義顯示繁簡
-- 字典、歷史紀錄與收藏
+- 繁簡查詢方向、異體字、兒化音與釋義繁簡顯示
 
-使用上遇到問題，首頁底部的 **「說明」** 提供 5 種語言的分頁式操作教學。
-
-## 適用裝置
-
-適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中直排版 [KOReader-TW](https://github.com/aminztw/koreader-tw)（已內建本外掛），並已涵蓋 Kindle、Kobo 與 Android 的常見安裝位置。
-
-> 需要繁體中文離線注音輸入？可搭配 [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin)。
+首頁底部的 **說明** 也有 5 種語言的操作教學。
 
 ## 常見問題
 
-### 裝好後找不到外掛？
+<details>
+<summary>裝好後找不到外掛？</summary>
 
-請確認解壓縮後的路徑中有 `plugins/pocketdictionary.koplugin/_meta.lua` 與 `main.lua`，然後重新啟動 KOReader。
+請確認資料夾結構為 `plugins/pocketdictionary.koplugin/_meta.lua` 與 `main.lua`（沒有多包一層資料夾），然後重新啟動 KOReader。
+</details>
 
-### 已有字典，但清單是空的？
+<details>
+<summary>已經放了字典，但清單是空的？</summary>
 
-確認字典資料夾含 `.ifo`、`.idx` 等 StarDict 檔案，並執行 **「管理字典 → 更多 → 重新掃描字典」**。
+請確認字典資料夾裡有 `.ifo`、`.idx` 等 StarDict 檔案，再到 **管理字典 → 更多 → 重新掃描字典**。
+</details>
 
-### 可以只查教育部字典嗎？
+<details>
+<summary>可以只查其中一本字典嗎？</summary>
 
-可以。在「選字典」標籤或管理頁選擇想使用的字典；也可保留多本字典，查詞時一次顯示結果。
+可以。在首頁的字典切換列或「管理字典 → 已安裝」就能單獨啟用／暫停每本字典。
+</details>
 
-### 舊設定會不見嗎？
+<details>
+<summary>改名或更新外掛後，以前的設定跟收藏會不見嗎？</summary>
 
-不會。外掛對外名稱已改為 Pocket Dictionary，但內部設定仍保留 `zhdict_*`，讓升級後的偏好、歷史與收藏可繼續使用。
+不會。內部設定鍵名仍維持 `zhdict_*`，升級或從舊版搬過來都能直接沿用。
+</details>
 
-## 開發與授權
+## 適用環境與相關外掛
 
-技術架構、測試、字典建置、打包與相容性限制請見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
+適用原版 [KOReader](https://github.com/koreader/koreader) 與繁中直排版 [KOReader-TW](https://github.com/aminztw/koreader-tw)（已內建本外掛），支援 Kindle、Kobo 與 Android 常見安裝路徑。
 
-- 外掛程式碼採 **GNU GPLv3**，詳見 [`LICENSE`](LICENSE)。
-- OpenCC 離線轉換資料取自 OpenCC 1.1.9，採 Apache License 2.0。
-- 選配的教育部字典內容採 **CC BY-ND 3.0 TW**。
+同系列可搭配使用的 KOReader 外掛：
+- [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) — 連 Wi-Fi 下載並管理繁中、簡轉繁與注音字型
+- [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) — 離線繁體中文注音輸入法
 
-資料來源與完整授權請見 [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)。
+## 進階與授權
 
-## English Summary
+技術架構、測試、字典建置、SHA-256 驗證與打包流程請見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
 
-**Pocket Dictionary** is a focused, offline-first dictionary plugin for KOReader that keeps definitions one tap away while you read.
-
-Built for distraction-free reading on Kindle, Kobo, Android, and other KOReader devices, it gives you a full-screen dictionary with fast exact-first search, multiple StarDict dictionaries, recent searches, favorites, cross-reference navigation, adjustable fonts, and a clean, multilingual interface.
-
-On-demand official MOE Chinese dictionaries and curated KOReader multilingual dictionaries can be downloaded directly inside **Manage dictionaries** with live download progress, tap-to-cancel, SHA-256 verification (for MOE packages), and automatic rescanning—then used completely offline. It adds no background hooks to normal reading or page-turning. Open it from **Search → Pocket Dictionary**, the Reader highlight menu, or a gesture.
+- 外掛程式碼：**GNU GPLv3**（[`LICENSE`](LICENSE)）
+- OpenCC 離線轉換資料：OpenCC 1.1.9（Apache License 2.0）
+- 選配的教育部辭典資料：**CC BY-ND 3.0 TW**，完整來源與授權請見 [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)
