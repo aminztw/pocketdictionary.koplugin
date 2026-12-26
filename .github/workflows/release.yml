@@ -23,10 +23,11 @@ jobs:
 
       - name: Run Lua syntax checks and unit tests
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
             luajit -bl "$f" /dev/null
           done
           luajit spec/zhdict_converter_spec.lua
+          luajit spec/zhdict_downloader_spec.lua
           luajit spec/zhdict_plugin_spec.lua
           luajit spec/zhdict_updater_spec.lua
 
@@ -60,6 +61,8 @@ jobs:
             zhdict_sdcv.lua \
             zhdict_history.lua \
             zhdict_fonts.lua \
+            zhdict_downloader.lua \
+            zhdict_progress.lua \
             zhdict_dictmgr.lua \
             zhdict_updater.lua \
             zhdict_ui.lua \
@@ -85,6 +88,8 @@ jobs:
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_sdcv.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_history.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_fonts.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_downloader.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_progress.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_updater.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'

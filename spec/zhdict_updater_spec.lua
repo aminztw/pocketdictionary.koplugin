@@ -132,6 +132,8 @@ local function validPluginFiles(version)
         ["main.lua"] = 'return { version = "' .. version .. '" }\n',
         ["zhdict_ui.lua"] = 'return {}\n',
         ["zhdict_dictmgr.lua"] = 'return {}\n',
+        ["zhdict_downloader.lua"] = 'return {}\n',
+        ["zhdict_progress.lua"] = 'return {}\n',
         ["zhdict_sdcv.lua"] = 'return {}\n',
         ["zhdict_l10n.lua"] = 'return function(s) return s end\n',
         ["zhdict_updater.lua"] = 'return {}\n',
@@ -370,6 +372,35 @@ test("blocks self-update when plugin directory is read-only", function()
     os.execute("rm -rf " .. shellQuote(tmp))
     assert_eq(ok, false)
     assert_eq(err, "not_writable")
+end)
+
+test("rejects archive exceeding max_archive_entries limit", function()
+    local tmp = os.tmpname(); os.remove(tmp)
+    local live = tmp .. "/plugins/pocketdictionary.koplugin"
+    for rel, body in pairs(validPluginFiles("1.2.0")) do
+        writeFile(live .. "/" .. rel, body)
+    end
+    local zip_path, sha, sz = makeFixtureZip(tmp, validPluginFiles("1.3.0"))
+    local upd = Updater:new{
+        plugin_dir = live,
+        lfs = makePosixLfs(),
+        sha256_file = sha256Of,
+        max_archive_entries = 3,
+        http_request = function(_, opts)
+            copyFile(zip_path, opts.dest_path)
+            return true, opts.dest_path
+        end,
+    }
+    local ok, err = upd:installUpdate({
+        schema_version = 1, id = "pocketdictionary", folder = "pocketdictionary.koplugin",
+        version = "1.3.0", tag = "v1.3.0",
+        zip_url = "https://example.invalid/p.zip",
+        zip_sha256 = sha,
+        zip_size_bytes = sz,
+    })
+    assert_eq(ok, false)
+    assert_eq(err, "archive_too_many_entries")
+    os.execute("rm -rf " .. shellQuote(tmp))
 end)
 
 if failures > 0 then

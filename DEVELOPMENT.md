@@ -24,7 +24,10 @@ changing UI, dictionary data, packaging, or licenses.
 | `zhdict_converter.lua` | lazy Chinese conversion and English stemming |
 | `zhdict_history.lua` | bounded/persisted history and favorites |
 | `zhdict_fonts.lua` | font discovery cache and body CSS |
+| `zhdict_downloader.lua` | curl/GNU wget/LuaSec download chain, PID cleanup, df free-space check, error classification |
+| `zhdict_progress.lua` | 1s progress polling and dismissable E-Ink progress toast with dirty-rect repaint |
 | `zhdict_dictmgr.lua` | dictionary scan/copy/remove/delete/catalog handling |
+| `zhdict_updater.lua` | atomic plugin self-updater with SHA-256 and syntax verification |
 | `zhdict_l10n.lua` | five locales and all in-app guide text |
 | `tools/build_zhdict_tables.py` | rebuild OpenCC offline tables |
 | `tools/moe_datasets.json` | MOE official dataset metadata, URLs, and versions |
@@ -122,10 +125,14 @@ HTML `<ruby>` only in presentation; do not delete the pronunciation data.
 ```sh
 # Runtime and tests
 for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua \
-  zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua \
-  zhdict_ui.lua; do luajit -bl "$f" /dev/null; done
+  zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua \
+  zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
+  luajit -bl "$f" /dev/null
+done
 luajit spec/zhdict_converter_spec.lua
+luajit spec/zhdict_downloader_spec.lua
 luajit spec/zhdict_plugin_spec.lua
+luajit spec/zhdict_updater_spec.lua
 
 # Current official dictionaries & standalone packages (StarDict + optional Kobo)
 python3 tools/build_moe_official_stardict.py --dataset all --output-root dist/dicts
