@@ -91,15 +91,6 @@
 不會。內部設定鍵名維持 `zhdict_*`，升級都能直接沿用。
 </details>
 
-## 🧩 相關外掛與 KOReader TW
-
-| 專案 | 簡介 |
-| --- | --- |
-| **[KOReader TW](https://github.com/aminztw/koreader-tw)** | 繁中直排版 KOReader（已內建下列全部四款外掛） |
-| [kaijuan.koplugin](https://github.com/aminztw/kaijuan.koplugin) | 連 Wi-Fi 搜尋、逛書架與下載合法中文電子書 |
-| [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) | 連 Wi-Fi 下載 15 款繁中、簡轉繁與注音字型 |
-| [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) | 離線大千注音鍵盤，支援繁簡切換與選字記憶 |
-
 ## 🙏 致謝與授權
 
 - 架構、測試、字典建置與打包流程見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。

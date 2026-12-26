@@ -64,15 +64,6 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 
 Open top-right **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, and configure Chinese S2T/T2S, variants, erhua, and display script. A built-in 5-language **Guide** is available from the home footer.
 
-## 🧩 Related Plugins & KOReader TW
-
-| Project | Description |
-| --- | --- |
-| **[KOReader TW](https://github.com/aminztw/koreader-tw)** | Traditional Chinese vertical-reading fork (bundles all four plugins) |
-| [kaijuan.koplugin](https://github.com/aminztw/kaijuan.koplugin) | Search, browse, and download legal Chinese ebooks over Wi-Fi |
-| [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) | Download 15 free TC, S2T, and Bopomofo fonts over Wi-Fi |
-| [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) | Offline Traditional Chinese Bopomofo keyboard |
-
 ## 🙏 Development & License
 
 - Architecture, tests, dictionary builders, and packaging: [`DEVELOPMENT.md`](DEVELOPMENT.md).
