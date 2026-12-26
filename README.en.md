@@ -1,97 +1,87 @@
 # Pocket Dictionary for KOReader
 
-[Traditional Chinese](README.md) | English
+[繁體中文](README.md) | English
 
-Pocket Dictionary is an offline-first, full-screen dictionary plugin that keeps definitions one tap away while you read.
+A full-screen offline dictionary plugin for KOReader. Download official Taiwanese MOE Chinese dictionaries and multilingual StarDict dictionaries right on the device over Wi-Fi—no hunting for files or copying them over USB.
 
-## Why install it
+When reading Simplified Chinese, it automatically finds matching Traditional entries (and vice versa). It can also install or export dictionaries for native **Kobo**, **BOOX**, and **HyRead** readers.
 
-- **Stay in the reading flow**: Open it from KOReader Search, a Reader highlight menu, or a gesture.
-- **Use it offline**: Keep StarDict dictionaries on the device for travel and areas without Wi-Fi.
-- **Search with flexibility**: Use exact-first lookup, fuzzy fallback, cross-references, history, and favorites.
-- **Manage dictionaries effortlessly**: Download official MOE Chinese and curated multilingual dictionaries in-app with live progress, then enable or disable each dictionary with one tap.
-- **Choose a focused setup**: Keep only the dictionaries you need or make several languages and subjects available at once.
-- **Adjust the reading experience**: Change UI and body fonts, font sizes, interface language, and Chinese lookup options.
-- **Avoid background overhead**: It does not add reading or page-turning hooks to everyday KOReader use.
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/kindle-pocket-dictionary-en.png" width="280" alt="Pocket Dictionary English home screen"><br><sub>Home screen with search, dictionary switcher, and history</sub></td>
+    <td align="center"><img src="docs/images/kindle-pocket-dictionary-result-en.png" width="280" alt="Pocket Dictionary English lookup result"><br><sub>Lookup result for “library”</sub></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/images/kindle-pocket-dictionary-en.png" width="520" alt="Pocket Dictionary English home screen">
-  <br>
-  <sub>English home screen with search, selected dictionary, recent lookups, and quick navigation.</sub>
-</p>
+## What it does
 
-<p align="center">
-  <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="520" alt="Pocket Dictionary English lookup result">
-  <br>
-  <sub>English lookup result for “library”.</sub>
-</p>
+- **In-app dictionary downloads**: Install the four official MOE Chinese dictionaries (Revised, Concised, Idioms, Mini) and curated multilingual dictionaries from KOReader's catalog directly over Wi-Fi. It checks free storage first, shows live MB/% progress on a single cancelable card, and works fully offline afterward.
+- **Cross-script Chinese & English stemming**: Searching `头发` finds `頭髮`, searching `发` adds `發`/`髮`, and common variant characters and trailing erhua are handled automatically. English lookups stem inflections (`running` → `run`, `went` → `go`).
+- **Optional native reader integration**: Install MOE dictionaries directly into Kobo's native reader, or export installed StarDict dictionaries to BOOX and HyRead native reader folders.
+- **Clean full-screen reading without overhead**: Adjustable fonts and sizes, history, favorites, and cross-reference links. It registers no background reading or page-turn hooks during normal reading.
 
-## Download
+## Install and get dictionaries
 
-Visit the [latest Releases page](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest) to download the single lightweight plugin package:
+### 1. Download the plugin
 
-- **`pocketdictionary.koplugin.zip`** (~200 KB): Includes the full plugin and offline OpenCC Traditional/Simplified conversion tables.
+Download the latest zip directly: **[pocketdictionary.koplugin.zip](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip)** (~200 KB), or browse the [Releases page](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest).
 
-### Get dictionaries in-app
+Unzip it to get the `pocketdictionary.koplugin/` folder.
 
-No large bundled ZIP is required:
+### 2. Copy to KOReader
 
-1. Open Pocket Dictionary and tap **Manage dictionaries** (or tap the onboarding button on the empty home screen).
-2. Switch between the **Multilingual** tab (curated from KOReader's official catalog, filtered by language) and **Chinese (MOE)** tab (MOE Revised / Concised / Idioms / Mini) while connected to Wi-Fi.
-3. Downloads display live MB/% progress with tap-to-cancel, verify SHA-256 checksums for official MOE packages, extract automatically, and work **completely offline** afterward. Tap **Check for updates** anytime to update MOE dictionaries without reinstalling the plugin.
+Copy `pocketdictionary.koplugin/` into your KOReader `plugins/` directory:
 
-> Prefer manual USB installation? Download standalone offline MOE dictionary ZIPs from the [`dicts-latest` Release](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest) and copy the extracted folders into `koreader/data/dict/`.
+- **Kindle**: `koreader/plugins/pocketdictionary.koplugin/`
+- **Kobo**: `.adds/koreader/plugins/pocketdictionary.koplugin/` (enable hidden files on your computer if `.adds` is not visible)
+- **Android**: `/sdcard/koreader/plugins/pocketdictionary.koplugin/`
 
-## Install in three steps
+> Upgrading from the old `zhdict.koplugin`? Remove or rename `zhdict.koplugin/` first so both copies don't load. Your settings, history, and favorites are preserved.
 
-1. Download and unzip `pocketdictionary.koplugin.zip`.
-2. Copy the `pocketdictionary.koplugin/` folder into the KOReader `plugins/` directory:
-   - **Kindle**: `koreader/plugins/pocketdictionary.koplugin/`
-   - **Kobo**: `.adds/koreader/plugins/pocketdictionary.koplugin/`
-   - **Android**: `/sdcard/koreader/plugins/pocketdictionary.koplugin/`
-3. Restart KOReader.
+### 3. Restart and open
 
-Then open **Search → Pocket Dictionary**.
+Restart KOReader and open **Search → Pocket Dictionary**. You can also open it from the Reader highlight menu or bind it to a gesture.
 
-## Start searching
+### 4. Download dictionaries in-app
 
-1. Open Pocket Dictionary from Search, the highlight menu, or a gesture.
-2. Tap the search field and enter a word.
-3. Continue through cross-references, or add the result to Favorites.
+1. Connect to Wi-Fi and open **Manage dictionaries** (or tap the button on the empty home screen).
+2. Use the **Multilingual** tab or **Chinese (MOE)** tab (tab order matches your UI language).
+3. Tap a dictionary to download and install it. Use **Check for updates** in the MOE tab whenever you want newer dictionary data without reinstalling the plugin.
 
-Pocket Dictionary supports multiple StarDict dictionaries, exact-first search, English stemming, and optional Chinese variants. Every lookup, history entry, and favorite stays available inside the plugin.
+<details>
+<summary>Prefer installing dictionaries manually over USB?</summary>
 
-## Dictionary management
+Download standalone MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest), or copy any StarDict folder containing `.ifo`, `.idx`, and `.dict.dz` into `koreader/data/dict/`, then go to **Manage dictionaries → More → Refresh dictionary list**.
+</details>
 
-Use the full-screen **Manage dictionaries** view to scan, enable, disable, download, update, or remove dictionaries across three tabs (**Installed**, **Multilingual**, and **Chinese (MOE)**—automatically ordered to match your UI language):
+## Native e-reader dictionaries
 
-- Download curated multilingual dictionaries or official MOE Chinese dictionaries directly inside the plugin with live download progress and automatic rescanning.
-- Check for MOE dictionary updates anytime via **Check for updates** without reinstalling the plugin.
-- Toggle any installed dictionary **In use** / **Paused** with one tap, or tap a dictionary card for details and removal.
-- External dictionary roots (`koreader/data/dict/`) and any legacy plugin-bundled dictionaries are scanned automatically.
-- StarDict folders placed manually via USB (including standalone ZIPs from [`dicts-latest`](https://github.com/aminztw/pocketdictionary.koplugin/releases/tag/dicts-latest)) must contain files such as `.ifo`, `.idx`, and `.dict.dz`.
-- **Native e-reader integration**:
-  - **BOOX / HyRead (Android)**: Tap any installed dictionary card to export or remove a native StarDict copy (defaults to `/storage/emulated/0/dicts` on BOOX and `/storage/emulated/0/Dict` on HyRead, with custom folder and `.dict.dz` unpacking options under **More → Native reader dictionary settings**).
-  - **Kobo (Nickel)**: Under **Chinese (MOE)**, choose any MOE dictionary and tap **Set as Kobo native dictionary** to download the SHA-256-verified Kobo `dicthtml` package into `.kobo/custom-dict/dicthtml-TW.zip` (switchable to `dicthtml-zh.zip` / `dicthtml-zh-TW.zip` under **More → Kobo native dictionary settings**). Exit KOReader or reboot, then long-press a word in a book to use it (Kobo shows custom dictionaries as "Custom / TW" rather than the dictionary title).
+- **Kobo (Nickel)**: Under **Chinese (MOE)**, choose a dictionary and tap **Set as Kobo native dictionary**. It downloads and verifies the Kobo `dicthtml` package into `.kobo/custom-dict/dicthtml-TW.zip` (switchable to `dicthtml-zh.zip` / `dicthtml-zh-TW.zip` or removable under **More → Kobo native dictionary settings**). Exit KOReader or reboot, then long-press a word in a book. Kobo labels custom slots as "Custom / TW" rather than the dictionary title.
+- **BOOX / HyRead (Android)**: In **Manage dictionaries → Installed**, open a dictionary's details and tap **Export to native reader dictionary** (defaults to `/storage/emulated/0/dicts` on BOOX and `/storage/emulated/0/Dict` on HyRead). Custom folders and `.dict.dz` unpacking for HyRead are under **More → Native reader dictionary settings**.
 
 ## Settings
 
-Open the top-right menu → **Settings** (full-screen **Appearance & language** and **Chinese lookup** tabs) to change:
+Open the top-right menu → **Settings** (two tabs: **Appearance & language** and **Chinese lookup**) to adjust:
 
-- Interface and body font size (4 presets plus ±2 fine-tuning)
-- Interface and body fonts (with one-tap reset)
+- Body font size (4 presets plus `±2` fine-tuning) and UI font size
+- UI and body fonts, with one-tap reset
 - Interface language (5 locales)
 - Chinese conversion direction, variant characters, erhua stripping, and display script
-- Built-in tabbed **Guide** accessible from the home footer and dictionary manager
 
-## Compatibility
+A built-in 5-language **Guide** is available from the home screen footer.
 
-Pocket Dictionary supports original KOReader and the [KOReader-TW](https://github.com/aminztw/koreader-tw) Traditional Chinese branch (which bundles this plugin by default) on Kindle, Kobo, Android, and compatible KOReader devices.
+## Compatibility and related plugins
 
-## License
+Works on stock [KOReader](https://github.com/koreader/koreader) and [KOReader-TW](https://github.com/aminztw/koreader-tw) (which bundles this plugin) across Kindle, Kobo, and Android.
 
-- Plugin code: GNU GPLv3
+Related plugins:
+- [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) — download and manage Traditional Chinese, S2T, and Bopomofo fonts over Wi-Fi
+- [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) — offline Traditional Chinese Bopomofo input
+
+## Development and license
+
+Architecture, tests, dictionary builders, SHA-256 verification, and packaging details are in [`DEVELOPMENT.md`](DEVELOPMENT.md).
+
+- Plugin code: **GNU GPLv3** ([`LICENSE`](LICENSE))
 - OpenCC conversion data: Apache License 2.0
-- Optional MOE dictionary data: CC BY-ND 3.0 TW
-
-See [`LICENSE`](LICENSE) and [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md) for details.
+- Optional MOE dictionary data: **CC BY-ND 3.0 TW** (see [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md))
