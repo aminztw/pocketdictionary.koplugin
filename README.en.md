@@ -79,6 +79,7 @@ A built-in 5-language **Guide** is available from the home screen footer.
 Works on stock [KOReader](https://github.com/koreader/koreader) and [KOReader-TW](https://github.com/aminztw/koreader-tw) (which bundles this plugin) across Kindle, Kobo, and Android.
 
 Related plugins:
+- [kaijuan.koplugin](https://github.com/aminztw/kaijuan.koplugin) — search, browse, and download legal Chinese ebooks over Wi-Fi (epub.tw, Wikisource, Project Gutenberg, Internet Archive, and custom OPDS)
 - [tcfontman.koplugin](https://github.com/aminztw/tcfontman.koplugin) — download and manage Traditional Chinese, S2T, and Bopomofo fonts over Wi-Fi
 - [bopomofo.koplugin](https://github.com/aminztw/bopomofo.koplugin) — offline Traditional Chinese Bopomofo input
 
