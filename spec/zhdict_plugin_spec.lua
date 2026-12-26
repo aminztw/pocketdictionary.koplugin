@@ -2833,17 +2833,17 @@ describe("zhdict dictionary manager", function()
         if not ok then error(err) end
     end)
 
-    it("shows 3-stage progress messages, live MB/% toasts, and handles cancel cleanly", function()
+    it("runs single-subprocess download with in-place Progress.Toast updates, disk check, and clean cancel", function()
         local shown_widgets = {}
         local shown_set = {}
         local closed_widgets = {}
         local next_ticks = {}
         local scheduled_polls = {}
         local unscheduled_count = 0
-        local notifications = {}
-        local stage_messages = {}
+        local toast_texts = {}
         local stages_called = {}
         local cleanup_calls = 0
+        local free_bytes_override = 1024 * 1024 * 1024
 
         local prev_uimanager = package.loaded["ui/uimanager"]
         local prev_net = package.loaded["ui/network/manager"]
@@ -2865,15 +2865,7 @@ describe("zhdict dictionary manager", function()
             setDirty = function() end,
         }
         package.loaded["ui/network/manager"] = nil
-        package.loaded["ui/widget/notification"] = {
-            SOURCE_ALWAYS_SHOW = 0x8000,
-            notify = function(_, text, source)
-                -- Match real KOReader Notification:notify behavior: nil source silently suppresses the toast!
-                assert.are.equal(0x8000, source, "Notification:notify must pass SOURCE_ALWAYS_SHOW")
-                notifications[#notifications + 1] = text
-                return true
-            end,
-        }
+        package.loaded["ui/widget/notification"] = nil
 
         local cancel_stage1 = false
         local current_file_size = 0
@@ -2883,20 +2875,24 @@ describe("zhdict dictionary manager", function()
                 -- Match real KOReader Trapper behavior: a widget table must already be shown via UIManager:show!
                 if type(info_widget) == "table" then
                     assert.is_true(shown_set[info_widget] == true,
-                        "InfoMessage passed to Trapper:dismissableRunInSubprocess must be shown via UIManager:show first")
+                        "Widget passed to Trapper:dismissableRunInSubprocess must be shown via UIManager:show first")
                 end
-                stage_messages[#stage_messages + 1] = info_widget and info_widget.text or ""
-                if #stage_messages == 1 then
-                    -- Simulate periodic UIManager timer ticks while Stage 1 downloads
-                    if #scheduled_polls > 0 then
-                        current_file_size = 8 * 1024 * 1024 -- ~18%
-                        scheduled_polls[#scheduled_polls]()
-                        current_file_size = 24 * 1024 * 1024 -- ~54%
-                        scheduled_polls[#scheduled_polls]()
+                local orig_set_text = info_widget and info_widget.setText
+                if info_widget and type(orig_set_text) == "function" then
+                    info_widget.setText = function(this, txt)
+                        toast_texts[#toast_texts + 1] = txt
+                        return orig_set_text(this, txt)
                     end
-                    if cancel_stage1 then
-                        return false, nil
-                    end
+                end
+                -- Simulate periodic UIManager timer ticks while downloading
+                if #scheduled_polls > 0 then
+                    current_file_size = 8 * 1024 * 1024 -- ~18% of 44 MB, 40% of 20 MB
+                    scheduled_polls[#scheduled_polls]()
+                    current_file_size = 24 * 1024 * 1024 -- ~54% of 44 MB
+                    scheduled_polls[#scheduled_polls]()
+                end
+                if cancel_stage1 then
+                    return false, nil
                 end
                 local single_result = fn()
                 return true, single_result
@@ -2906,6 +2902,10 @@ describe("zhdict dictionary manager", function()
         local ok, err = pcall(function()
             local ZhDictWindow = dofile("zhdict_ui.lua")
             local l10n_fn = dofile("zhdict_l10n.lua")
+
+            local tmp_status = os.tmpname()
+            os.remove(tmp_status)
+            local tmp_pid = tmp_status .. ".pid"
 
             local installed_dicts = {}
             local item = {
@@ -2919,13 +2919,20 @@ describe("zhdict dictionary manager", function()
                 url = "https://example.invalid/moedict.zip",
             }
             local staged_mgr = {
+                koreader_dict_dir = "/tmp/fake_dict_dir",
                 formatSize = DictMgr.formatSize,
                 localizedManifestField = DictMgr.localizedManifestField,
+                get_free_space_bytes = function() return free_bytes_override end,
                 scan = function() return {} end,
                 getFileSize = function() return current_file_size end,
                 prepareOfficialDownload = function(_, it)
                     stages_called[#stages_called + 1] = "prepare"
-                    return true, { id = it.id, zip_path = "/tmp/fake.part" }
+                    return true, {
+                        id = it.id,
+                        zip_path = "/tmp/fake.part",
+                        status_file = tmp_status,
+                        pid_file = tmp_pid,
+                    }
                 end,
                 downloadOfficialArchive = function()
                     stages_called[#stages_called + 1] = "download"
@@ -2939,6 +2946,9 @@ describe("zhdict dictionary manager", function()
                     stages_called[#stages_called + 1] = "extract"
                     installed_dicts = { item.bookname }
                     return true, { id = sess.id, bookname = item.bookname }
+                end,
+                cleanupOfficialSession = function()
+                    cleanup_calls = cleanup_calls + 1
                 end,
                 cleanupDownloadTmp = function()
                     cleanup_calls = cleanup_calls + 1
@@ -2961,7 +2971,17 @@ describe("zhdict dictionary manager", function()
                 l10n = l10n_fn,
             }
 
-            -- Full 3-stage success path
+            -- Disk-space pre-check blocks download before entering Trapper
+            free_bytes_override = 1024 * 1024
+            win:startOfficialDictDownload(item)
+            assert.are.equal(0, #next_ticks, "insufficient disk space must block download")
+            assert.are.equal(0, #stages_called)
+            assert(#shown_widgets >= 1 and shown_widgets[#shown_widgets].text:find("儲存空間不足", 1, true),
+                "insufficient disk space must notify user")
+            free_bytes_override = 1024 * 1024 * 1024
+            shown_widgets = {}
+
+            -- Full single-subprocess success path with in-place Progress.Toast updates
             win:startOfficialDictDownload(item)
             assert.are.equal(1, #next_ticks)
             next_ticks[1]()
@@ -2972,20 +2992,15 @@ describe("zhdict dictionary manager", function()
             assert.are.equal("download", stages_called[2])
             assert.are.equal("verify", stages_called[3])
             assert.are.equal("extract", stages_called[4])
-            assert.are.equal(3, #stage_messages)
-            assert(stage_messages[1]:find("步驟 1/3", 1, true), "Stage 1 message must indicate step 1/3")
-            assert(stage_messages[2]:find("步驟 2/3", 1, true), "Stage 2 message must indicate step 2/3")
-            assert(stage_messages[3]:find("步驟 3/3", 1, true), "Stage 3 message must indicate step 3/3")
-            assert.are.equal(2, #notifications, "Stage 1 polling must emit MB/% progress toasts")
-            assert(notifications[1]:find("18%", 1, true))
-            assert(notifications[2]:find("54%", 1, true))
-            assert.is_true(unscheduled_count >= 1, "Stage 1 timer must be unscheduled after download")
+            assert.are.equal(2, #toast_texts, "Progress.Toast polling must update toast in place")
+            assert(toast_texts[1]:find("18%", 1, true), "first update should show 18%, got: " .. tostring(toast_texts[1]))
+            assert(toast_texts[2]:find("54%", 1, true), "second update should show 54%, got: " .. tostring(toast_texts[2]))
+            assert.is_true(unscheduled_count >= 1, "progress poll timer must be unscheduled after download")
             assert.are.equal(1, #installed_dicts)
 
-            -- Cancel during Stage 1 must abort Stages 2 & 3, clean tmp, and notify cancelled
-            stage_messages = {}
+            -- Cancel aborts download/verify/extract, cleans tmp, and notifies cancelled
+            toast_texts = {}
             stages_called = {}
-            notifications = {}
             scheduled_polls = {}
             shown_widgets = {}
             cleanup_calls = 0
@@ -2996,16 +3011,14 @@ describe("zhdict dictionary manager", function()
             next_ticks[1]()
             next_ticks = {}
 
-            assert.are.equal(1, #stage_messages, "cancelled Stage 1 must not start Stage 2 or 3")
-            assert.are.equal(1, #stages_called)
+            assert.are.equal(1, #stages_called, "cancelled subprocess must not run download, verify, or extract")
             assert.are.equal("prepare", stages_called[1])
             assert.is_true(cleanup_calls >= 1, "cancelled download must clean temporary files")
             assert.are.equal(l10n_fn("Download cancelled."), shown_widgets[#shown_widgets].text)
 
-            -- Curated (multilingual) 2-stage download with live MB/% progress + auto-rescan
-            stage_messages = {}
+            -- Curated (multilingual) single-subprocess download with live MB/% progress + auto-rescan
+            toast_texts = {}
             stages_called = {}
-            notifications = {}
             scheduled_polls = {}
             shown_widgets = {}
             cancel_stage1 = false
@@ -3014,7 +3027,13 @@ describe("zhdict dictionary manager", function()
             staged_mgr.readNumberFile = function() return curated_total_bytes end
             staged_mgr.prepareCuratedDownload = function(_, raw)
                 stages_called[#stages_called + 1] = "curated_prepare"
-                return true, { name = raw.name, archive_path = "/tmp/c.tar.gz", total_size_path = "/tmp/c.total" }
+                return true, {
+                    name = raw.name,
+                    archive_path = "/tmp/c.tar.gz",
+                    total_size_path = "/tmp/c.total",
+                    status_file = tmp_status,
+                    pid_file = tmp_pid,
+                }
             end
             staged_mgr.downloadCuratedArchive = function()
                 stages_called[#stages_called + 1] = "curated_download"
@@ -3037,12 +3056,12 @@ describe("zhdict dictionary manager", function()
             assert.are.equal("curated_prepare", stages_called[1])
             assert.are.equal("curated_download", stages_called[2])
             assert.are.equal("curated_extract", stages_called[3])
-            assert.are.equal(2, #stage_messages)
-            assert(stage_messages[1]:find("步驟 1/2", 1, true), "Curated Stage 1 must indicate step 1/2")
-            assert(stage_messages[2]:find("步驟 2/2", 1, true), "Curated Stage 2 must indicate step 2/2")
-            assert.are.equal(2, #notifications, "Curated Stage 1 must emit live MB/% progress toasts")
-            assert(notifications[1]:find("40%", 1, true), "8 MB / 20 MB should report 40%")
+            assert.are.equal(2, #toast_texts, "Curated Progress.Toast must update in place")
+            assert(toast_texts[1]:find("40%", 1, true), "8 MB / 20 MB should report 40%")
             assert.are.equal(l10n_fn("Start searching"), shown_widgets[#shown_widgets].ok_text)
+
+            os.remove(tmp_status)
+            os.remove(tmp_pid)
 
             -- Installed tab pagination with many dictionaries (e.g. 9 dicts) spans 2 pages with Prev/Next footer
             local many_installed = {}
@@ -3690,6 +3709,120 @@ describe("zhdict dictionary manager", function()
 
         package.loaded["ui/network/manager"] = prev_net
         package.preload["ui/network/manager"] = prev_preload_net
+        if not ok then error(err) end
+    end)
+
+    it("enforces archive entry count and uncompressed size limits in DictMgr extractors", function()
+        local tmp_name = os.tmpname()
+        os.remove(tmp_name)
+        local tmp = ".zhdict_archive_bomb_" .. (tmp_name:match("([^/]+)$") or tostring(os.time()))
+        os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "/dict' '" .. tmp .. "/src'")
+
+        local prev_arc = package.loaded["ffi/archiver"]
+        local prev_pre_arc = package.preload["ffi/archiver"]
+        local mock_entries = {}
+        package.loaded["ffi/archiver"] = nil
+        package.preload["ffi/archiver"] = function()
+            return {
+                Reader = {
+                    new = function()
+                        return {
+                            open = function() return true end,
+                            close = function() end,
+                            iterate = function()
+                                local i = 0
+                                return function()
+                                    i = i + 1
+                                    return mock_entries[i]
+                                end
+                            end,
+                            extractToPath = function() return true end,
+                        }
+                    end,
+                },
+            }
+        end
+
+        local ok, err = pcall(function()
+            local shQuote = function(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+            local lfs_stub = {
+                attributes = function(p, f)
+                    if f == "mode" then
+                        local h = io.popen("if test -d " .. shQuote(p) .. "; then printf directory; elif test -f " .. shQuote(p) .. "; then printf file; fi", "r")
+                        local o = h:read("*a"); h:close()
+                        return o:match("^%S+$")
+                    end
+                    return nil
+                end,
+                symlinkattributes = function() return nil end,
+                mkdir = function(p)
+                    local rc = os.execute("mkdir -p " .. shQuote(p))
+                    return rc == 0 or rc == true
+                end,
+                rmdir = function(p)
+                    local rc = os.execute("rmdir " .. shQuote(p) .. " 2>/dev/null")
+                    return rc == 0 or rc == true
+                end,
+                dir = function() return function() return nil end end,
+            }
+
+            local mgr = DictMgr:new{
+                koreader_dict_dir = tmp .. "/dict",
+                lfs = lfs_stub,
+                max_archive_entries = 2,
+                max_archive_bytes = 1000,
+            }
+
+            -- Too many entries in official extractor
+            mock_entries = {
+                { path = "d/a.ifo", mode = "file", size = 10 },
+                { path = "d/a.idx", mode = "file", size = 10 },
+                { path = "d/a.dict", mode = "file", size = 10 },
+            }
+            local ok1, err1 = mgr:extractZipSafely(tmp .. "/fake.zip", tmp .. "/dict/d", "d")
+            assert.is_false(ok1)
+            assert.are.equal("archive_too_many_entries", err1)
+
+            -- Uncompressed size exceeds limit in official extractor
+            mock_entries = {
+                { path = "d/a.ifo", mode = "file", size = 600 },
+                { path = "d/a.idx", mode = "file", size = 600 },
+            }
+            local ok2, err2 = mgr:extractZipSafely(tmp .. "/fake.zip", tmp .. "/dict/d", "d")
+            assert.is_false(ok2)
+            assert.are.equal("archive_too_large", err2)
+
+            -- Curated extractor also rejects too many entries and oversize archives
+            mock_entries = {
+                { path = "a.ifo", mode = "file", size = 10 },
+                { path = "a.idx", mode = "file", size = 10 },
+                { path = "a.dict", mode = "file", size = 10 },
+            }
+            local ok3, err3 = mgr:extractAndInstallCuratedArchive({
+                archive_path = tmp .. "/fake.tar.gz",
+                stage_dir = tmp .. "/stage1",
+                target_dir = tmp .. "/dict/curated1",
+                session_dir = tmp .. "/dict/.tmp1",
+            })
+            assert.is_false(ok3)
+            assert.are.equal("archive_too_many_entries", err3)
+
+            mock_entries = {
+                { path = "a.ifo", mode = "file", size = 1500 },
+            }
+            local ok4, err4 = mgr:extractAndInstallCuratedArchive({
+                archive_path = tmp .. "/fake.tar.gz",
+                stage_dir = tmp .. "/stage2",
+                target_dir = tmp .. "/dict/curated2",
+                session_dir = tmp .. "/dict/.tmp2",
+            })
+            assert.is_false(ok4)
+            assert.are.equal("archive_too_large", err4)
+        end)
+
+        package.loaded["ffi/archiver"] = prev_arc
+        package.preload["ffi/archiver"] = prev_pre_arc
+        os.execute("rm -rf '" .. tmp .. "'")
         if not ok then error(err) end
     end)
 end)
