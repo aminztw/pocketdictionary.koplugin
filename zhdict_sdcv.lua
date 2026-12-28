@@ -22,6 +22,26 @@ SdcvBackend.DEFAULT_CSS = table.concat({
     "a { color: #000000; text-decoration: underline; }",
 }, "\n")
 
+SdcvBackend.VERTICAL_CSS = table.concat({
+    "html, body { writing-mode: vertical-rl; -epub-writing-mode: vertical-rl; color: #000000; background-color: #ffffff; line-height: 1.75; margin: 0; padding: 0; }",
+    "h2 { font-size: 1.4em; line-height: 1.25; margin: 0 0 0 0.35em; padding: 0; font-weight: bold; }",
+    ".zhdict-note { font-size: 0.82em; color: #222222; margin: 0 0 0 0.4em; }",
+    ".zhdict-meta { font-size: 0.78em; color: #444444; border-left: 1.5px solid #222222; padding-left: 0.35em; margin-left: 0.55em; text-combine-upright: digits 2; }",
+    ".zhdict-body { margin-right: 0.2em; }",
+    ".moe-field { margin-left: 0.22em; orphans: 1; widows: 1; text-combine-upright: digits 2; }",
+    ".moe-field.zhdict-ruby-field, body.zhdict-has-ruby { line-height: 2.15; }",
+    ".zhdict-rb { display: none; }",
+    "ruby { display: ruby; text-align: center; text-indent: 0; }",
+    "rb { line-height: 1; }",
+    "rt { font-size: 0.36em; line-height: 1.15; }",
+    ".zhdict-bopomofo { text-combine-upright: all; text-orientation: upright; }",
+    ".zhdict-tone-ruby rt { font-size: 0.50em; line-height: 0.75; margin: 0; padding: 0; text-align: left; text-align-last: left; }",
+    ".zhdict-tcy { text-combine-upright: all; }",
+    "b, strong { font-weight: bold; }",
+    "hr, hr.moe-record { border: none; border-left: 1px solid #888888; margin: 0 0.65em; }",
+    "a { color: #000000; text-decoration: underline; }",
+}, "\n")
+
 local function shellEscape(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
@@ -535,7 +555,7 @@ function SdcvBackend.extractLinkWord(link)
     return trimmed
 end
 
-function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
+function SdcvBackend.formatEntryHtml(entry, original_query, index, total, opts)
     entry = entry or {}
     local word = tostring(entry.word or original_query or "")
     local dict = tostring(entry.dict or "")
@@ -575,7 +595,9 @@ function SdcvBackend.formatEntryHtml(entry, original_query, index, total)
         body_html = SdcvBackend.escapeHtml(def):gsub("\r\n", "\n"):gsub("\n", "<br/>")
     end
     body_html = SdcvBackend.linkifyHtml(body_html)
-    body_html = SdcvBackend.insertRubyBreakOpportunities(body_html)
+    if not (type(opts) == "table" and opts.skip_ruby_breaks == true) then
+        body_html = SdcvBackend.insertRubyBreakOpportunities(body_html)
+    end
     parts[#parts + 1] = '<div class="zhdict-body">' .. body_html .. "</div>"
 
     return table.concat(parts, "\n")

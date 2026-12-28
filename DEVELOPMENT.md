@@ -28,6 +28,7 @@ changing UI, dictionary data, packaging, or licenses.
 | `zhdict_progress.lua` | 1s progress polling and dismissable E-Ink progress toast with dirty-rect repaint |
 | `zhdict_dictmgr.lua` | dictionary scan/copy/remove/delete/catalog handling |
 | `zhdict_updater.lua` | atomic plugin self-updater with SHA-256 and syntax verification |
+| `zhdict_cre_vertical.lua` | optional `koreader-tw` CREngine vertical-text renderer for MOE dictionaries |
 | `zhdict_l10n.lua` | five locales and all in-app guide text |
 | `tools/build_zhdict_tables.py` | rebuild OpenCC offline tables |
 | `tools/moe_datasets.json` | MOE official dataset metadata, URLs, and versions |
@@ -126,7 +127,7 @@ HTML `<ruby>` only in presentation; do not delete the pronunciation data.
 # Runtime and tests
 for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua \
   zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua \
-  zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
+  zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua; do
   luajit -bl "$f" /dev/null
 done
 luajit spec/zhdict_converter_spec.lua

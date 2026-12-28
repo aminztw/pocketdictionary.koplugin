@@ -20,7 +20,7 @@ jobs:
 
       - name: Syntax check Lua runtime files
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua; do
             echo "Checking $f"
             luajit -bl "$f" /dev/null
           done
@@ -53,6 +53,7 @@ jobs:
             zhdict_fonts.lua \
             zhdict_dictmgr.lua \
             zhdict_updater.lua \
+            zhdict_cre_vertical.lua \
             zhdict_ui.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
@@ -78,6 +79,7 @@ jobs:
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_fonts.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_updater.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_cre_vertical.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_tables.tsv'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/resources/zhdict_emblem.svg'

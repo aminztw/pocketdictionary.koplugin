@@ -23,7 +23,7 @@ jobs:
 
       - name: Run Lua syntax checks and unit tests
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua; do
             luajit -bl "$f" /dev/null
           done
           luajit spec/zhdict_converter_spec.lua
@@ -65,6 +65,7 @@ jobs:
             zhdict_progress.lua \
             zhdict_dictmgr.lua \
             zhdict_updater.lua \
+            zhdict_cre_vertical.lua \
             zhdict_ui.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
@@ -92,6 +93,7 @@ jobs:
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_progress.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_updater.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_cre_vertical.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_tables.tsv'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/resources/zhdict_emblem.svg'
@@ -161,6 +163,12 @@ jobs:
 
           ### 下載版本 / Downloads
           - **`pocketdictionary.koplugin.zip`**：輕量外掛本體（約 200 KB）。
+
+          ### 教育部辭典直排顯示（KOReader TW）/ Vertical Layout for MOE Dictionaries
+          - 執行期自動偵測 `koreader-tw`／`koreader-tategumi` 的直排能力（原版 KOReader 透過快速預檢直接略過、零額外負擔並維持原本橫排與 UI 隱藏）。
+          - 僅套用於四部教育部中文辭典（重編國語辭典修訂本／萌典、國語辭典簡編本、成語典、國語小字典），於結果頁頂部提供一鍵 **「直排／橫排」** 切換，並於「設定 → 中文查詢」提供排版選項（`zhdict_moe_layout`）。
+          - 支援韻母右側注音聲調（`ˊ ˇ ˋ` `<ruby>` 呈現與輕聲 `˙` 直立）、1–2 位數編號縱中橫（`text-combine-upright`）、分頁模式由右至左翻頁、底部分頁列／滑動／實體翻頁鍵，以及 `getLinkFromPosition(..., false)` 搭配 `getPageLinks(false)` 矩形命中的直排詞條連結跳查。
+          - 與主閱讀書完全隔離（不呼叫 `readDefaults()`／`setAsPreferredFontWithBias()`），建立失敗時自動無縫退回橫排 `ScrollHtmlWidget`。
 
           ### 教育部官方字典 / MOE Official Dictionaries
           教育部國語辭典系列（重編國語辭典修訂本／萌典、國語辭典簡編本、成語典、國語小字典）現在可**直接在外掛內的「管理字典 / Manage dictionaries」介面一鍵下載安裝**，無需再下載大型整合壓縮檔。

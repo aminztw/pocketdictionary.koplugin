@@ -3827,6 +3827,562 @@ describe("zhdict dictionary manager", function()
     end)
 end)
 
+describe("zhdict CREngine vertical layout (koreader-tw)", function()
+    local CreVertical = dofile(root_dir .. "/zhdict_cre_vertical.lua")
+
+    local function makeFakeCre(opts)
+        opts = opts or {}
+        local calls = {
+            closed = 0,
+            read_defaults = 0,
+            save_defaults = 0,
+            preferred_bias = 0,
+            registered = {},
+            int_props = {},
+            str_props = {},
+            header_info = nil,
+            view_mode = nil,
+            visible_pages = nil,
+            interline = nil,
+            pages = opts.pages or 3,
+            cur_page = 1,
+            loaded_path = nil,
+            loaded_html = nil,
+            links = opts.links or {},
+            page_links = opts.page_links or {},
+            link_for_text_selection = nil,
+            drawn_pages = {},
+        }
+        local faces = opts.faces or { "DejaVu Sans", "Noto Serif CJK TC", "CustomFont" }
+        local face_files = opts.face_files or {
+            ["DejaVu Sans"] = "/fonts/DejaVuSans.ttf",
+            ["Noto Serif CJK TC"] = "/fonts/NotoSerifCJKtc.otf",
+            ["CustomFont"] = "/mnt/us/fonts/CustomVertical.otf",
+        }
+        local cre = {
+            newDocView = function(w, h, mode)
+                calls.view_mode = mode
+                local doc = {
+                    _w = w,
+                    _h = h,
+                    _mode = mode,
+                    setHeaderInfo = function(_, info) calls.header_info = info end,
+                    setVisiblePageCount = function(_, count, sane) calls.visible_pages = { count, sane } end,
+                    setDefaultInterlineSpace = function(_, pct) calls.interline = pct end,
+                    setIntProperty = function(_, k, v) calls.int_props[k] = v end,
+                    setStringProperty = function(_, k, v) calls.str_props[k] = v end,
+                    setFontFace = function(_, f) calls.font_face = f end,
+                    setFontSize = function(_, s) calls.font_size = s end,
+                    setBackgroundColor = function(_, c) calls.bg_color = c end,
+                    setPageMargins = function(_, l, t, r, b) calls.margins = { l, t, r, b } end,
+                    setStyleSheet = function(_, _, css) calls.css = css end,
+                    readDefaults = function() calls.read_defaults = calls.read_defaults + 1 end,
+                    saveDefaults = function() calls.save_defaults = calls.save_defaults + 1 end,
+                    loadDocument = function(_, path)
+                        calls.loaded_path = path
+                        local fh = io.open(path, "rb")
+                        if fh then
+                            calls.loaded_html = fh:read("*a")
+                            fh:close()
+                        end
+                        return opts.load_ok ~= false
+                    end,
+                    renderDocument = function() calls.rendered = true end,
+                    getPages = function() return calls.pages end,
+                    gotoPage = function(_, p) calls.cur_page = p end,
+                    drawCurrentPage = function()
+                        calls.drawn_pages[#calls.drawn_pages + 1] = calls.cur_page
+                    end,
+                    getLinkFromPosition = function(_, x, y, for_text_selection)
+                        calls.link_for_text_selection = for_text_selection
+                        for i = 1, #calls.links do
+                            local lk = calls.links[i]
+                            if x >= lk.x0 and x <= lk.x1 and y >= lk.y0 and y <= lk.y1 then
+                                return lk.href
+                            end
+                        end
+                        return ""
+                    end,
+                    getPageLinks = function()
+                        return calls.page_links
+                    end,
+                    close = function() calls.closed = calls.closed + 1 end,
+                }
+                if opts.vertical then
+                    doc.getPageWritingMode = function() return "vertical-rl" end
+                    doc.isVerticalAtScreenPoint = function() return true end
+                end
+                return doc
+            end,
+            getFontFaces = function() return faces end,
+            getFontFaceFilenameAndFaceIndex = function(face)
+                local f = face_files[face]
+                if f then
+                    return f, 0
+                end
+                return nil
+            end,
+            registerFont = function(path)
+                calls.registered[#calls.registered + 1] = path
+                if opts.on_register then
+                    opts.on_register(path, faces, face_files)
+                end
+            end,
+            setAsPreferredFontWithBias = function()
+                calls.preferred_bias = calls.preferred_bias + 1
+            end,
+        }
+        return cre, calls
+    end
+
+    it("detects vertical capability on koreader-tw vs vanilla KOReader and closes probe doc", function()
+        CreVertical.resetCache()
+        local vanilla_cre, vanilla_calls = makeFakeCre{ vertical = false }
+        assert.is_false(CreVertical.isSupported{ cre = vanilla_cre })
+        assert.are.equal(1, vanilla_calls.closed)
+
+        local tw_cre, tw_calls = makeFakeCre{ vertical = true }
+        assert.is_true(CreVertical.isSupported{ cre = tw_cre })
+        assert.are.equal(1, tw_calls.closed)
+
+        -- Vanilla KOReader fast pre-check: skips CreDocument:engineInit() completely.
+        CreVertical.resetCache()
+        local prev_cre_doc = package.loaded["document/credocument"]
+        local engine_init_calls = 0
+        package.loaded["document/credocument"] = {
+            engineInit = function()
+                engine_init_calls = engine_init_calls + 1
+                return tw_cre
+            end,
+        }
+        local ok_pre, err_pre = pcall(function()
+            assert.is_false(CreVertical.isSupported())
+            assert.are.equal(0, engine_init_calls, "vanilla KOReader must not trigger CreDocument:engineInit()")
+        end)
+        package.loaded["document/credocument"] = prev_cre_doc
+        CreVertical.resetCache()
+        if not ok_pre then error(err_pre) end
+    end)
+
+    it("resolves custom font path and CJK fallback without mutating global font biases", function()
+        CreVertical.resetCache()
+        local cre, calls = makeFakeCre{ vertical = true }
+        assert.are.equal("CustomFont", CreVertical.resolveFontFace(cre, "/mnt/us/fonts/CustomVertical.otf"))
+        assert.are.equal(0, calls.preferred_bias)
+
+        local registered_ok = false
+        local cre2, calls2 = makeFakeCre{
+            vertical = true,
+            faces = { "DejaVu Sans", "Noto Sans CJK TC" },
+            face_files = {
+                ["DejaVu Sans"] = "/fonts/DejaVuSans.ttf",
+                ["Noto Sans CJK TC"] = "/fonts/NotoSansCJKtc.otf",
+            },
+            on_register = function(path, f_list, f_map)
+                if path == "/mnt/us/fonts/Extra.otf" then
+                    registered_ok = true
+                    f_list[#f_list + 1] = "ExtraFace"
+                    f_map["ExtraFace"] = path
+                end
+            end,
+        }
+        assert.are.equal("ExtraFace", CreVertical.resolveFontFace(cre2, "/mnt/us/fonts/Extra.otf"))
+        assert.is_true(registered_ok)
+        assert.are.equal(0, calls2.preferred_bias)
+
+        assert.are.equal("Noto Sans CJK TC", CreVertical.resolveFontFace(cre2, "/nonexistent/font.ttf"))
+    end)
+
+    it("isolates CRE view settings, handles RTL tap/swipe/link navigation, and cleans up on free", function()
+        CreVertical.resetCache()
+        local tmp_html = os.tmpname() .. ".html"
+        local cre, calls = makeFakeCre{
+            vertical = true,
+            pages = 3,
+            links = { { x0 = 100, y0 = 100, x1 = 180, y1 = 140, href = "zhdict:%E6%B8%AC%E8%A9%A6" } },
+        }
+        local tapped_href = nil
+        local bb_freed = 0
+        local w = CreVertical.newWidget{
+            cre = cre,
+            tmp_path = tmp_html,
+            html_body = '<h2>試</h2><div class="moe-field"><b>解釋：</b><a href="zhdict:%E6%B8%AC%E8%A9%A6">測試</a></div>',
+            css = SdcvBackend.VERTICAL_CSS,
+            font_size = 24,
+            body_font_path = "/mnt/us/fonts/CustomVertical.otf",
+            width = 600,
+            height = 800,
+            blitbuffer_factory = function(bw, bh)
+                return {
+                    w = bw,
+                    h = bh,
+                    free = function() bb_freed = bb_freed + 1 end,
+                }
+            end,
+            html_link_tapped_callback = function(href) tapped_href = href end,
+        }
+
+        assert.are.equal(1, calls.view_mode, "CREngine must use PAGE_VIEW_MODE (1), not SCROLL_VIEW_MODE (0)")
+        assert.are.equal(1, calls.visible_pages and calls.visible_pages[1])
+        assert.is_false(calls.visible_pages and calls.visible_pages[2])
+        assert.are.equal(100, calls.interline)
+        assert.are.equal(0, calls.read_defaults)
+        assert.are.equal(0, calls.save_defaults)
+        assert.are.equal(0, calls.preferred_bias)
+        assert.are.equal(0, calls.header_info)
+        assert.are.equal(3, calls.int_props["font.kerning.mode"])
+        assert.are.equal(104857600, calls.int_props["crengine.cache.filesize.min"])
+        assert.are.equal("CustomFont", calls.font_face)
+        assert.is_true(calls.loaded_html:find("writing%-mode: vertical%-rl") ~= nil)
+        assert.is_true(calls.loaded_html:find("<body>", 1, true) ~= nil)
+        assert.are.equal(3, w.total_pages)
+        assert.are.equal(1, w.current_page)
+
+        -- Link tap takes priority over page turn even inside left 35%,
+        -- and uses forTextSelection = false to avoid horizontal-scan fallback.
+        assert.is_true(w:onTapVertical(nil, { pos = { x = 120, y = 120 } }))
+        assert.is_false(calls.link_for_text_selection, "getLinkFromPosition must pass forTextSelection = false")
+        assert.are.equal("zhdict:%E6%B8%AC%E8%A9%A6", tapped_href)
+        assert.are.equal(1, w.current_page)
+
+        -- Tapping text area outside any link does NOT flip pages (prevents mis-taps near links).
+        tapped_href = nil
+        assert.is_false(w:onTapVertical(nil, { pos = { x = 50, y = 300 } }))
+        assert.are.equal(1, w.current_page)
+        assert.is_false(w:onTapVertical(nil, { pos = { x = 550, y = 300 } }))
+        assert.are.equal(1, w.current_page)
+
+        -- Bottom pagination bar taps: left third -> next page, right third -> prev page.
+        assert.is_true(w:onTapVertical(nil, { pos = { x = 50, y = w._render_h + 10 } }))
+        assert.are.equal(2, w.current_page)
+        assert.is_true(w:onTapVertical(nil, { pos = { x = 550, y = w._render_h + 10 } }))
+        assert.are.equal(1, w.current_page)
+
+        -- RTL swipe: east -> next page, west -> prev page.
+        assert.is_true(w:onSwipeVertical(nil, { direction = "east" }))
+        assert.are.equal(2, w.current_page)
+        assert.is_true(w:onSwipeVertical(nil, { direction = "west" }))
+        assert.are.equal(1, w.current_page)
+
+        -- Clean up buffer, doc, and temp file on free().
+        w:free()
+        assert.are.equal(1, bb_freed)
+        assert.are.equal(1, calls.closed)
+        local fh = io.open(tmp_html, "rb")
+        assert.is_nil(fh, "temporary HTML file should be removed on free()")
+    end)
+
+    it("falls back to getPageLinks segment hit-testing with touch tolerance when getLinkFromPosition misses", function()
+        CreVertical.resetCache()
+        local tmp_html = os.tmpname() .. ".html"
+        local cre, calls = makeFakeCre{
+            vertical = true,
+            pages = 2,
+            links = {}, -- getLinkFromPosition always returns ""
+            page_links = {
+                {
+                    -- Raw start_x/y..end_x/y without segments must be ignored in vertical-rl.
+                    uri = "zhdict:%E9%8C%AF%E8%AA%A4",
+                    start_x = 180,
+                    start_y = 480,
+                    end_x = 220,
+                    end_y = 520,
+                },
+                {
+                    uri = "zhdict:%E5%8F%83%E8%A6%8B",
+                    segments = {
+                        { x0 = 40, y0 = 100, x1 = 76, y1 = 220 },
+                    },
+                },
+            },
+        }
+        local tapped = nil
+        local w = CreVertical.newWidget{
+            cre = cre,
+            tmp_path = tmp_html,
+            html_body = '<div class="moe-field"><b>解釋：</b><a href="zhdict:%E5%8F%83%E8%A6%8B">參見</a></div>',
+            css = SdcvBackend.VERTICAL_CSS,
+            font_size = 24,
+            width = 600,
+            height = 800,
+            blitbuffer_factory = function(bw, bh)
+                return { w = bw, h = bh, free = function() end }
+            end,
+            html_link_tapped_callback = function(href) tapped = href end,
+        }
+
+        -- Tap inside segment rectangle (also inside left 35% page-turn zone).
+        assert.is_true(w:onTapVertical(nil, { pos = { x = 55, y = 150 } }))
+        assert.is_false(calls.link_for_text_selection)
+        assert.are.equal("zhdict:%E5%8F%83%E8%A6%8B", tapped)
+        assert.are.equal(1, w.current_page)
+
+        -- Tap near segment within 32px tolerance.
+        tapped = nil
+        assert.is_true(w:onTapVertical(nil, { pos = { x = 100, y = 150 } }))
+        assert.are.equal("zhdict:%E5%8F%83%E8%A6%8B", tapped)
+        assert.are.equal(1, w.current_page)
+
+        -- Tap on raw-only link coords (without segments) and outside any segment does nothing.
+        tapped = nil
+        assert.is_false(w:onTapVertical(nil, { pos = { x = 200, y = 500 } }))
+        assert.is_nil(tapped)
+        assert.are.equal(1, w.current_page)
+
+        w:free()
+    end)
+
+    it("skips ruby break opportunities only when skip_ruby_breaks is set", function()
+        local entry = {
+            word = "一",
+            dict = "教育部國語小字典",
+            definition = '<div class="moe-field"><b>解釋：</b><ruby>一<rt>ㄧ</rt></ruby><ruby>二<rt>ㄦˋ</rt></ruby></div>',
+        }
+        local horiz_html = SdcvBackend.formatEntryHtml(entry, "一", 1, 1)
+        assert.is_true(horiz_html:find("zhdict%-rb", 1) ~= nil)
+        local vert_html = SdcvBackend.formatEntryHtml(entry, "一", 1, 1, { skip_ruby_breaks = true })
+        assert.is_nil(vert_html:find("zhdict%-rb", 1))
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("writing%-mode: vertical%-rl") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("text%-combine%-upright: all") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("%.zhdict%-tone%-ruby rt") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("%.zhdict%-tcy { text%-combine%-upright: all; }") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("text%-combine%-upright: digits 2") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("orphans: 1") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("widows: 1") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("%.moe%-field%.zhdict%-ruby%-field") ~= nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("zhdict%-has%-ruby") ~= nil)
+    end)
+
+    it("wraps only the digits of 1-2 digit list markers in zhdict-tcy without touching decimals, 3-digit numbers, or attributes", function()
+        local raw = '<div class="moe-field"><a href="zhdict:1.">1. 由各種線條</a><br/>12. 說明<br/>(1)第一<br/>3.14 100. v1.</div>'
+        local doc_html = CreVertical.buildHtmlDocument(raw, SdcvBackend.VERTICAL_CSS)
+        assert.is_true(doc_html:find('href="zhdict:1."', 1, true) ~= nil, "HTML attributes must not be rewritten")
+        assert.is_true(doc_html:find('<span class="zhdict-tcy">1</span>. 由各種線條', 1, true) ~= nil)
+        assert.is_true(doc_html:find('<span class="zhdict-tcy">12</span>. 說明', 1, true) ~= nil)
+        assert.is_true(doc_html:find('(<span class="zhdict-tcy">1</span>)第一', 1, true) ~= nil)
+        assert.is_true(doc_html:find('3.14 100. v1.', 1, true) ~= nil, "decimals, 3-digit numbers, and v1. must stay untouched")
+    end)
+
+    it("scopes ruby line-height to ruby fields, wraps upright Bopomofo tone marks safely, and avoids double-scaled bar font", function()
+        -- When all <ruby> tags are inside .moe-field, only those fields get zhdict-ruby-field
+        -- and <body> stays plain (keeping non-ruby header fields compact).
+        local raw = '<div class="moe-field"><b>單字：</b>圖</div>'
+            .. '<div class="moe-field" title="ˊˇˋ˙"><b>注音一式：</b>ㄊㄨˊ ㄕㄨ ㄍㄨㄢˇ ˙ㄉㄜ</div>'
+            .. '<div class="moe-field"><b>解釋：</b><ruby>圖<rt>ㄊㄨˊ</rt></ruby> ˇˋ˙</div>'
+        local doc_html = CreVertical.buildHtmlDocument(raw, SdcvBackend.VERTICAL_CSS)
+        assert.is_true(doc_html:find("<body>", 1, true) ~= nil, "body should not get zhdict-has-ruby when all ruby is inside moe-field")
+        assert.is_true(doc_html:find('<div class="moe-field"><b>單字：</b>圖</div>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('<div class="moe-field" title="ˊˇˋ˙"><b>注音一式：</b>', 1, true) ~= nil,
+            "注音一式 field must not get zhdict-ruby-field")
+        assert.is_true(doc_html:find('<div class="moe-field zhdict-ruby-field"><b>解釋：</b>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('title="ˊˇˋ˙"', 1, true) ~= nil, "HTML attributes must not be rewritten")
+        assert.is_true(doc_html:find('ㄊ<ruby class="zhdict-tone-ruby">ㄨ<rt><span class="zhdict-bopomofo">ˊ</span></rt></ruby>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('ㄍㄨ<ruby class="zhdict-tone-ruby">ㄢ<rt><span class="zhdict-bopomofo">ˇ</span></rt></ruby>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('<span class="zhdict-bopomofo">˙</span>ㄉㄜ', 1, true) ~= nil,
+            "neutral tone ˙ must stay upright above first symbol, not in tone ruby")
+        assert.is_true(doc_html:find('<ruby>圖<rt>ㄊㄨ<span class="zhdict-bopomofo">ˊ</span></rt></ruby>', 1, true) ~= nil,
+            "existing Hanzi ruby must not get nested ruby inside <rt>")
+        assert.is_nil(doc_html:find('<span class="zhdict-bopomofo"><span class="zhdict-bopomofo">', 1, true),
+            "tone marks must not be double-wrapped")
+        assert.is_true(doc_html:find('<span class="zhdict-bopomofo">ˇ</span>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('<span class="zhdict-bopomofo">ˋ</span>', 1, true) ~= nil)
+        assert.is_true(doc_html:find('<span class="zhdict-bopomofo">˙</span>', 1, true) ~= nil)
+
+        -- When <ruby> appears outside .moe-field, <body> receives class="zhdict-has-ruby".
+        local outside_html = CreVertical.buildHtmlDocument('<p><ruby>字<rt>ㄗˋ</rt></ruby></p>', SdcvBackend.VERTICAL_CSS)
+        assert.is_true(outside_html:find('<body class="zhdict-has-ruby">', 1, true) ~= nil)
+
+        -- Pagination bar buttons must receive unscaled text_font_size even when scaleBySize > 1.
+        local Device = require("device")
+        local orig_scale = Device.screen.scaleBySize
+        Device.screen.scaleBySize = function(_, n) return math.floor(n * 2.5) end
+        local tmp_html = os.tmpname() .. ".html"
+        local cre = makeFakeCre{ vertical = true, pages = 2 }
+        local w = CreVertical.newWidget{
+            cre = cre,
+            tmp_path = tmp_html,
+            html_body = '<div class="moe-field"><b>解釋：</b>測試</div>',
+            css = SdcvBackend.VERTICAL_CSS,
+            font_size = 24,
+            width = 1072,
+            height = 1000,
+            blitbuffer_factory = function(bw, bh) return { w = bw, h = bh, free = function() end } end,
+        }
+        Device.screen.scaleBySize = orig_scale
+        local row_frame = w._bar_widget and w._bar_widget[2]
+        local hgroup = row_frame and row_frame[1]
+        local left_btn = hgroup and hgroup[1]
+        local right_btn = hgroup and hgroup[3]
+        assert(left_btn and left_btn.text_font_size <= 20, "left pagination button font must not be double-scaled")
+        assert(right_btn and right_btn.text_font_size <= 20, "right pagination button font must not be double-scaled")
+        w:free()
+    end)
+
+    it("persists moe_layout in main.lua and enforces valid values", function()
+        local prev_layout = fake_store["zhdict_moe_layout"]
+        fake_store["zhdict_moe_layout"] = nil
+        local ZhDict = dofile(root_dir .. "/main.lua")
+        assert.are.equal("horizontal", ZhDict:getOptions().moe_layout)
+        ZhDict:setOption("moe_layout", "vertical")
+        assert.are.equal("vertical", ZhDict:getOptions().moe_layout)
+        ZhDict:setOption("moe_layout", "diagonal")
+        assert.are.equal("vertical", ZhDict:getOptions().moe_layout)
+        ZhDict:setOption("moe_layout", "horizontal")
+        assert.are.equal("horizontal", ZhDict:getOptions().moe_layout)
+        fake_store["zhdict_moe_layout"] = prev_layout
+    end)
+
+    it("wires MOE-only vertical toggle, settings card, fallback, and single-entry page keys", function()
+        local opts = {
+            direction = "both",
+            display_script = "raw",
+            variants = true,
+            erhua = true,
+            font_size = "medium",
+            moe_layout = "horizontal",
+            disabled_dicts = {},
+        }
+        local supported = false
+        local created_vertical = 0
+        local should_error = false
+        local page_calls = { next = 0, prev = 0 }
+        local fake_cv = {
+            isSupported = function() return supported end,
+            newWidget = function(args)
+                if should_error then
+                    error("simulated CRE failure")
+                end
+                created_vertical = created_vertical + 1
+                return {
+                    _kind = "cre_vertical",
+                    args = args,
+                    nextPage = function() page_calls.next = page_calls.next + 1; return true end,
+                    prevPage = function() page_calls.prev = page_calls.prev + 1; return true end,
+                    free = function() end,
+                }
+            end,
+        }
+
+        local win = ZhDictWindow:new{
+            plugin_dir = root_dir,
+            converter = Converter:new(root_dir .. "/zhdict_tables.tsv"),
+            backend = {
+                DEFAULT_CSS = SdcvBackend.DEFAULT_CSS,
+                VERTICAL_CSS = SdcvBackend.VERTICAL_CSS,
+                formatEntryHtml = SdcvBackend.formatEntryHtml,
+                formatEntryPlainText = SdcvBackend.formatEntryPlainText,
+                listDictionaries = function() return { "教育部國語辭典簡編本", "English Dict" } end,
+            },
+            history = History:new(10),
+            favorites = History:new(10),
+            fonts = Fonts,
+            cre_vertical = fake_cv,
+            get_options = function() return opts end,
+            toggle_option = function() end,
+            set_option = function(k, v) opts[k] = v end,
+            l10n = l10n_fn,
+        }
+
+        -- Matches all 4 MOE official dictionaries and rejects non-MOE.
+        assert.is_true(win:isMoeOfficialDict("教育部重編國語辭典修訂本（萌典）"))
+        assert.is_true(win:isMoeOfficialDict("教育部國語辭典簡編本"))
+        assert.is_true(win:isMoeOfficialDict("教育部成語典"))
+        assert.is_true(win:isMoeOfficialDict("教育部國語小字典"))
+        assert.is_true(win:isMoeOfficialDict("moedict-mini"))
+        assert.is_false(win:isMoeOfficialDict("English Dict"))
+        assert.is_false(win:isMoeOfficialDict("CC-CEDICT"))
+
+        -- Vanilla KOReader: no toggle on result page, no layout buttons in settings, horizontal body.
+        win.view_mode = "result"
+        win.current_query = "試"
+        win.results = { { word = "試", dict = "教育部國語辭典簡編本", definition = "<b>解釋：</b>嘗試" } }
+        win.result_index = 1
+        win:rebuildUI()
+        assert.is_nil(win.last_top_layout_toggle)
+        assert.are.equal(0, created_vertical)
+
+        win.view_mode = "settings"
+        win.settings_tab = "chinese"
+        win:rebuildUI()
+        assert.is_nil(win.last_settings_state.moe_layout_buttons)
+
+        -- koreader-tw: toggle appears for MOE dict, switches layout, delegates page keys.
+        supported = true
+        win.view_mode = "result"
+        win:rebuildUI()
+        assert(type(win.last_top_layout_toggle) == "table")
+        assert.is_false(win.last_top_layout_toggle.active)
+        assert.are.equal(0, created_vertical)
+
+        win.last_top_layout_toggle.callback()
+        assert.are.equal("vertical", opts.moe_layout)
+        assert.are.equal(1, created_vertical)
+        assert.are.equal("cre_vertical", win.scroll_widget._kind)
+        assert.is_true(win.last_top_layout_toggle.active)
+
+        win:onNextResult()
+        win:onPrevResult()
+        assert.are.equal(1, page_calls.next)
+        assert.are.equal(1, page_calls.prev)
+
+        -- Settings chinese tab exposes MOE layout buttons.
+        win.view_mode = "settings"
+        win.settings_tab = "chinese"
+        win:rebuildUI()
+        assert(type(win.last_settings_state.moe_layout_buttons) == "table")
+        assert.are.equal(2, #win.last_settings_state.moe_layout_buttons)
+        assert.is_true(win.last_settings_state.moe_layout_buttons[2].active)
+
+        -- Non-MOE dictionary hides toggle and stays horizontal even when moe_layout == "vertical".
+        win.view_mode = "result"
+        win.results = { { word = "test", dict = "English Dict", definition = "a trial" } }
+        win.result_index = 1
+        win:rebuildUI()
+        assert.is_nil(win.last_top_layout_toggle)
+        assert.are.equal(1, created_vertical)
+
+        -- Fallback to horizontal ScrollHtmlWidget when CreVertical.newWidget errors.
+        should_error = true
+        win.results = { { word = "試", dict = "教育部國語小字典", definition = "<ruby>試<rt>ㄕˋ</rt></ruby>" } }
+        win:rebuildUI()
+        assert.is_nil(win.scroll_widget._kind)
+        assert.are.equal(1, created_vertical)
+
+        -- Toggling back to horizontal clears vertical mode.
+        should_error = false
+        win.last_top_layout_toggle.callback()
+        assert.are.equal("horizontal", opts.moe_layout)
+        assert.are.equal(1, created_vertical)
+    end)
+
+    it("provides all vertical layout l10n keys across all 5 locales", function()
+        local keys = {
+            "MOE dictionary layout",
+            "Applies to the 4 MOE Chinese dictionaries",
+            "Horizontal",
+            "Vertical",
+            "Layout: Vert",
+            "Layout: Horiz",
+        }
+        local locales = { "zh_TW", "zh_CN", "ja", "ko", "en" }
+        local prev_lang = fake_store.language
+        for li = 1, #locales do
+            local loc = locales[li]
+            fake_store.language = loc
+            local fn = dofile(root_dir .. "/zhdict_l10n.lua")
+            for ki = 1, #keys do
+                local key = keys[ki]
+                local val = fn(key)
+                assert(type(val) == "string" and val ~= "", "missing translation for " .. loc .. ": " .. key)
+                if loc ~= "en" then
+                    assert(val ~= key, "untranslated key for " .. loc .. ": " .. key)
+                end
+            end
+        end
+        fake_store.language = prev_lang
+    end)
+end)
+
 if standalone then
     print(string.format("Summary: %d/%d passed", total_tests - failures, total_tests))
     if failures > 0 then

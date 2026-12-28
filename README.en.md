@@ -23,6 +23,7 @@ Download official Taiwanese MOE and multilingual StarDict dictionaries over Wi-F
 
 - **In-app Wi-Fi downloads**: Install the four MOE Chinese dictionaries (Revised, Concised, Idioms, Mini) and multilingual StarDict catalogs with free-space checks and cancelable progress.
 - **Cross-script Chinese & English stemming**: `头发` finds `頭髮`, `发` adds `發`/`髮`, plus variants, erhua stripping, and `running → run` / `went → go`.
+- **Vertical layout for MOE dictionaries (KOReader TW)**: On vertical-capable KOReader TW builds, the four MOE Chinese dictionaries support one-tap horizontal/vertical switching on the result page and in Settings, with right-side Bopomofo tone placement, upright 1–2 digit numerals, RTL pagination, and cross-reference link tapping (automatically hidden with zero overhead on vanilla KOReader).
 - **Native reader integration**: Install MOE dictionaries directly into **Kobo**, or export StarDict dictionaries to **BOOX** and **HyRead**.
 - **Clean full-screen UI, zero reading overhead**: Adjustable fonts/sizes, history, favorites, and cross-reference links with no background reading hooks.
 
@@ -62,7 +63,7 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 <a id="settings"></a>
 ## ⚙️ Settings
 
-Open top-right **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, and configure Chinese S2T/T2S, variants, erhua, and display script. A built-in 5-language **Guide** is available from the home footer.
+Open top-right **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, and configure Chinese S2T/T2S, variants, erhua, display script, and MOE vertical/horizontal layout on KOReader TW. A built-in 5-language **Guide** is available from the home footer.
 
 ## 🙏 Development & License
 

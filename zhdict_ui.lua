@@ -2597,6 +2597,7 @@ function ZhDictWindow:startOfficialDictDownload(item, opts)
         self:refreshKoreaderDictionaries()
         self._dictionary_scan_cache = nil
         self._builtin_dict_names = nil
+        self._moe_dict_names = nil
         self:rebuildUI()
 
         local done_msg = string.format(self:t('"%s" is ready to use offline!'), title)
@@ -2787,6 +2788,7 @@ function ZhDictWindow:startCuratedDictDownload(item)
         self:refreshKoreaderDictionaries()
         self._dictionary_scan_cache = nil
         self._builtin_dict_names = nil
+        self._moe_dict_names = nil
         self:rebuildUI()
 
         self:showConfirm{
@@ -3106,6 +3108,7 @@ function ZhDictWindow:openDictionaryPicker(skip_refresh)
     self:closeInlineKeyboard()
     if not skip_refresh then
         self._builtin_dict_names = nil
+        self._moe_dict_names = nil
         self._dictionary_scan_cache = nil
     end
     if self.view_mode ~= "dict_mgr" then
@@ -3407,6 +3410,82 @@ function ZhDictWindow:isProtectedScriptDict(dict_name)
     return false
 end
 
+local MOE_DICT_FOLDERS = {
+    moedict = true,
+    ["moedict-concised"] = true,
+    ["moedict-idioms"] = true,
+    ["moedict-mini"] = true,
+    zhdict_moedict = true,
+}
+
+function ZhDictWindow:getCreVertical()
+    if self.cre_vertical ~= nil then
+        return self.cre_vertical
+    end
+    if self._cre_vertical_loaded then
+        return self._cre_vertical_mod
+    end
+    self._cre_vertical_loaded = true
+    if type(self.plugin_dir) == "string" and self.plugin_dir ~= "" then
+        local ok, mod = pcall(dofile, self.plugin_dir .. "/zhdict_cre_vertical.lua")
+        if ok and type(mod) == "table" then
+            self._cre_vertical_mod = mod
+            return mod
+        end
+    end
+    return nil
+end
+
+function ZhDictWindow:isCreVerticalSupported()
+    local cv = self:getCreVertical()
+    return cv ~= nil and type(cv.isSupported) == "function" and cv.isSupported() == true
+end
+
+function ZhDictWindow:isMoeOfficialDict(dict_name)
+    if type(dict_name) ~= "string" or dict_name == "" then
+        return false
+    end
+    local lower = dict_name:lower()
+    if lower:find("moedict", 1, true)
+        or dict_name:find("萌典", 1, true)
+        or dict_name:find("重編國語辭典", 1, true)
+        or dict_name:find("國語辭典簡編本", 1, true)
+        or dict_name:find("教育部成語典", 1, true)
+        or dict_name:find("國語小字典", 1, true) then
+        return true
+    end
+    if self.dict_mgr and self.dict_mgr.scan then
+        if self._moe_dict_names == nil then
+            local map = {}
+            local ok, scanned = pcall(function() return self:getScannedDicts() end)
+            if ok and type(scanned) == "table" then
+                for i = 1, #scanned do
+                    local item = scanned[i]
+                    local folder = nil
+                    if type(item.dir) == "string" and item.dir ~= "" then
+                        local norm = item.dir:gsub("/+$", "")
+                        folder = norm:match("([^/\\]+)$")
+                    end
+                    if item.name and (item.is_builtin == true or (folder and MOE_DICT_FOLDERS[folder])) then
+                        map[item.name] = true
+                    end
+                end
+            end
+            self._moe_dict_names = map
+        end
+        if self._moe_dict_names[dict_name] then
+            return true
+        end
+    end
+    return false
+end
+
+function ZhDictWindow:canToggleVerticalLayout(entry)
+    return type(entry) == "table"
+        and self:isMoeOfficialDict(entry.dict)
+        and self:isCreVerticalSupported()
+end
+
 function ZhDictWindow:buildResultBody(content_w, body_h)
     local sizes = self:getFontSizes()
     if #self.results > 0 then
@@ -3418,6 +3497,39 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         local should_convert = (display_script == "trad" or display_script == "simp")
             and self.converter and self.converter.convertHtmlText
             and not self:isProtectedScriptDict(entry.dict)
+
+        local use_vertical = (opts.moe_layout == "vertical") and self:canToggleVerticalLayout(entry)
+        if use_vertical then
+            local v_html_body = self.backend.formatEntryHtml(
+                entry, self.current_query, self.result_index, #self.results, { skip_ruby_breaks = true }
+            )
+            if should_convert then
+                v_html_body = self.converter:convertHtmlText(v_html_body, display_script)
+            end
+            local cv = self:getCreVertical()
+            local ok_v, vert_widget = pcall(function()
+                return cv.newWidget{
+                    html_body = v_html_body,
+                    css = self.backend.VERTICAL_CSS,
+                    font_size = font_size,
+                    body_font_path = self:getValidatedFontPath("body_font"),
+                    width = content_w,
+                    height = body_h,
+                    dialog = self,
+                    ui_face = self:getUiFace(sizes.banner_px),
+                    prev_label = self:t("Prev page"),
+                    next_label = self:t("Next page"),
+                    html_link_tapped_callback = function(link)
+                        self:onHtmlLinkTapped(link)
+                    end,
+                }
+            end)
+            if ok_v and vert_widget then
+                self.scroll_widget = vert_widget
+                return vert_widget
+            end
+        end
+
         local html_body = self.backend.formatEntryHtml(entry, self.current_query, self.result_index, #self.results)
         if should_convert then
             html_body = self.converter:convertHtmlText(html_body, display_script)
@@ -4299,6 +4411,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         variants_toggle = nil,
         erhua_toggle = nil,
         script_buttons = {},
+        moe_layout_buttons = nil,
     }
 
     local switch_appearance = function()
@@ -4792,7 +4905,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             }
             state.script_buttons[i] = script_specs[i]
         end
-        local script_card_body = VerticalGroup:new{
+        local script_card_items = {
             align = "left",
             TextWidget:new{
                 text = self:t("Definition display"),
@@ -4812,6 +4925,51 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             VerticalSpan:new{ width = Screen:scaleBySize(10) },
             buildPillRow(script_specs, 8),
         }
+        if self:isCreVerticalSupported() then
+            local cur_layout = (opts.moe_layout == "vertical") and "vertical" or "horizontal"
+            local layout_order = { "horizontal", "vertical" }
+            local layout_labels = {
+                horizontal = self:t("Horizontal"),
+                vertical = self:t("Vertical"),
+            }
+            local layout_specs = {}
+            for i = 1, #layout_order do
+                local lk = layout_order[i]
+                local cb = function()
+                    applyOption(function()
+                        self.set_option("moe_layout", lk)
+                    end)
+                end
+                layout_specs[i] = {
+                    key = lk,
+                    label = layout_labels[lk],
+                    active = (cur_layout == lk),
+                    callback = cb,
+                }
+            end
+            state.moe_layout_buttons = layout_specs
+            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            script_card_items[#script_card_items + 1] = makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1)
+            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            script_card_items[#script_card_items + 1] = TextWidget:new{
+                text = self:t("MOE dictionary layout"),
+                face = self:getUiFace(sizes.ui_px),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = card_inner_w,
+            }
+            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+            script_card_items[#script_card_items + 1] = TextBoxWidget:new{
+                text = self:t("Applies to the 4 MOE Chinese dictionaries"),
+                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                fgcolor = COLOR_TEXT_MUTED,
+                width = card_inner_w,
+                alignment = "left",
+            }
+            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+            script_card_items[#script_card_items + 1] = buildPillRow(layout_specs, 8)
+        end
+        local script_card_body = VerticalGroup:new(script_card_items)
         items[#items + 1] = makeCard(script_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
@@ -6362,6 +6520,7 @@ function ZhDictWindow:buildFooterButtons(body_h)
                     self:refreshKoreaderDictionaries()
                     self._dictionary_scan_cache = nil
                     self._builtin_dict_names = nil
+                    self._moe_dict_names = nil
                     self.dict_mgr_page = 1
                     self:rebuildUI()
                 end,
@@ -6964,8 +7123,51 @@ function ZhDictWindow:buildTopSearchBar(screen_w, sizes, ui_face_name)
     local action_border = Screen:scaleBySize(1)
     local action_pad = Screen:scaleBySize(2)
     local icon_inner_w = math.max(16, icon_btn_w - (action_border + action_pad) * 2)
+    self.last_top_layout_toggle = nil
 
     if self.view_mode == "result" then
+        local cur_entry = (self.results and #self.results > 0) and self.results[self.result_index] or nil
+        if self:canToggleVerticalLayout(cur_entry) then
+            local opts = self.get_options()
+            local is_vert = (opts.moe_layout == "vertical")
+            local layout_label = is_vert and self:t("Layout: Horiz") or self:t("Layout: Vert")
+            local toggle_cb = function()
+                self.set_option("moe_layout", is_vert and "horizontal" or "vertical")
+                self:rebuildUI()
+            end
+            local layout_btn_w = math.max(icon_btn_w, Screen:scaleBySize(56))
+            local layout_inner_w = math.max(24, layout_btn_w - (action_border + action_pad) * 2)
+            local layout_btn = makeButtonTransparent(Button:new{
+                text = layout_label,
+                width = layout_inner_w,
+                max_width = math.max(20, layout_inner_w - Screen:scaleBySize(4)),
+                text_font_face = ui_face_name,
+                text_font_size = math.min(sizes.ui_px, 18),
+                text_font_bold = is_vert,
+                bordersize = 0,
+                margin = 0,
+                padding_v = Screen:scaleBySize(8),
+                padding_h = 0,
+                show_parent = self,
+                callback = toggle_cb,
+            })
+            right_widgets[#right_widgets + 1] = makeCard(layout_btn, layout_btn_w, {
+                radius = 12, -- unscaled_size_check: ignore
+                bordersize = is_vert and 2 or 1, -- unscaled_size_check: ignore
+                color = is_vert and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                background = is_vert and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
+                padding_top = 2,
+                padding_bottom = 2,
+                padding_left = 2,
+                padding_right = 2,
+            })
+            right_w = right_w + gap + layout_btn_w
+            self.last_top_layout_toggle = {
+                active = is_vert,
+                label = layout_label,
+                callback = toggle_cb,
+            }
+        end
         if self.nav_stack and #self.nav_stack > 0 then
             local back_btn = makeButtonTransparent(Button:new{
                 icon = "chevron.left",
@@ -7371,6 +7573,8 @@ function ZhDictWindow:onNextResult()
         if self.result_index < #self.results then
             self.result_index = self.result_index + 1
             self:rebuildUI()
+        elseif #self.results == 1 and self.scroll_widget and self.scroll_widget.nextPage then
+            self.scroll_widget:nextPage()
         end
     elseif self.view_mode == "dict_mgr" then
         if self.dict_mgr_tab == "installed" then
@@ -7424,6 +7628,8 @@ function ZhDictWindow:onPrevResult()
         if self.result_index > 1 then
             self.result_index = self.result_index - 1
             self:rebuildUI()
+        elseif #self.results == 1 and self.scroll_widget and self.scroll_widget.prevPage then
+            self.scroll_widget:prevPage()
         end
     elseif self.view_mode == "dict_mgr" then
         if self.dict_mgr_tab == "installed" and self.dict_mgr_page > 1 then
