@@ -19,14 +19,17 @@ changing UI, dictionary data, packaging, or licenses.
 | File | Responsibility |
 |---|---|
 | `main.lua` | plugin registration, settings, shared instances |
-| `zhdict_ui.lua` | all screens, menus, lookup and navigation state |
+| `zhdict_ui.lua` | core window shell, lookup/result/vertical view, home, history/favorites, search bar and footer |
+| `zhdict_ui_dictmgr.lua` | dictionary manager screens and download/export/copy/delete actions (mixed into `ZhDictWindow`) |
+| `zhdict_ui_settings.lua` | settings, guide, license, language picker, overflow menu and OTA updater UI (mixed into `ZhDictWindow`) |
 | `zhdict_sdcv.lua` | sdcv commands, directory routing, JSON parsing, result cache |
 | `zhdict_converter.lua` | lazy Chinese conversion and English stemming |
 | `zhdict_history.lua` | bounded/persisted history and favorites |
 | `zhdict_fonts.lua` | font discovery cache and body CSS |
 | `zhdict_downloader.lua` | curl/GNU wget/LuaSec download chain, PID cleanup, df free-space check, error classification |
 | `zhdict_progress.lua` | 1s progress polling and dismissable E-Ink progress toast with dirty-rect repaint |
-| `zhdict_dictmgr.lua` | dictionary scan/copy/remove/delete/catalog handling |
+| `zhdict_dictmgr.lua` | dictionary scan/copy/remove/delete/catalog and MOE download handling |
+| `zhdict_dictmgr_native.lua` | Android (BOOX/HyRead) StarDict export and Kobo Nickel native dicthtml install (mixed into `DictMgr`) |
 | `zhdict_updater.lua` | atomic plugin self-updater with SHA-256 and syntax verification |
 | `zhdict_cre_vertical.lua` | optional `koreader-tw` CREngine vertical-text renderer for MOE dictionaries |
 | `zhdict_l10n.lua` | five locales and all in-app guide text |
@@ -127,7 +130,8 @@ HTML `<ruby>` only in presentation; do not delete the pronunciation data.
 # Runtime and tests
 for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua \
   zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua \
-  zhdict_progress.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua; do
+  zhdict_progress.lua zhdict_dictmgr.lua zhdict_dictmgr_native.lua zhdict_updater.lua zhdict_cre_vertical.lua \
+  zhdict_ui.lua zhdict_ui_dictmgr.lua zhdict_ui_settings.lua; do
   luajit -bl "$f" /dev/null
 done
 luajit spec/zhdict_converter_spec.lua

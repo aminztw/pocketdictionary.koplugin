@@ -65,13 +65,16 @@ jobs:
 
       - name: Syntax check Lua runtime files
         run: |
-          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_dictmgr.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua; do
+          for f in _meta.lua main.lua zhdict_l10n.lua zhdict_converter.lua zhdict_sdcv.lua zhdict_history.lua zhdict_fonts.lua zhdict_downloader.lua zhdict_progress.lua zhdict_dictmgr.lua zhdict_dictmgr_native.lua zhdict_updater.lua zhdict_cre_vertical.lua zhdict_ui.lua zhdict_ui_dictmgr.lua zhdict_ui_settings.lua; do
             echo "Checking $f"
             luajit -bl "$f" /dev/null
           done
 
       - name: Run converter unit tests
         run: luajit spec/zhdict_converter_spec.lua
+
+      - name: Run downloader and progress unit tests
+        run: luajit spec/zhdict_downloader_spec.lua
 
       - name: Run plugin integration tests
         run: luajit spec/zhdict_plugin_spec.lua
@@ -96,10 +99,15 @@ jobs:
             zhdict_sdcv.lua \
             zhdict_history.lua \
             zhdict_fonts.lua \
+            zhdict_downloader.lua \
+            zhdict_progress.lua \
             zhdict_dictmgr.lua \
+            zhdict_dictmgr_native.lua \
             zhdict_updater.lua \
             zhdict_cre_vertical.lua \
             zhdict_ui.lua \
+            zhdict_ui_dictmgr.lua \
+            zhdict_ui_settings.lua \
             zhdict_l10n.lua \
             zhdict_tables.tsv \
             resources \
@@ -122,10 +130,15 @@ jobs:
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_sdcv.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_history.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_fonts.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_downloader.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_progress.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_dictmgr_native.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_updater.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_cre_vertical.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui_dictmgr.lua'
+          unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_ui_settings.lua'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/zhdict_tables.tsv'
           unzip -l dist/pocketdictionary.koplugin.zip | grep -q 'pocketdictionary.koplugin/resources/zhdict_emblem.svg'
           if unzip -l dist/pocketdictionary.koplugin.zip | grep -qE 'pocketdictionary\.koplugin/(spec/|tools/|\.git/|.*\._)'; then

@@ -3222,11 +3222,13 @@ describe("zhdict dictionary manager", function()
                     "top action Button must fit strictly inside rounded card border + padding")
             end
 
-            local ui_fh = assert(io.open("zhdict_ui.lua", "rb"))
-            local ui_src = ui_fh:read("*a")
-            ui_fh:close()
-            assert.is_nil(ui_src:match("makeCard%([^)]*padding%s*=%s*0%s*[,}]"),
-                "no makeCard wrapping a Button or ButtonTable should use padding = 0")
+            for _, ui_file in ipairs({ "zhdict_ui.lua", "zhdict_ui_dictmgr.lua", "zhdict_ui_settings.lua" }) do
+                local ui_fh = assert(io.open(ui_file, "rb"))
+                local ui_src = ui_fh:read("*a")
+                ui_fh:close()
+                assert.is_nil(ui_src:match("makeCard%([^)]*padding%s*=%s*0%s*[,}]"),
+                    "no makeCard wrapping a Button or ButtonTable should use padding = 0 in " .. ui_file)
+            end
         end)
 
         package.loaded["ui/uimanager"] = prev_uimanager
