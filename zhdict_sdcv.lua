@@ -42,6 +42,29 @@ SdcvBackend.VERTICAL_CSS = table.concat({
     "a { color: #000000; text-decoration: underline; }",
 }, "\n")
 
+-- Color e-ink (Kaleido 3) CSS overlays — injected ONLY when color UI theme is active.
+SdcvBackend.COLOR_CSS_HORIZ = table.concat({
+    "h2 { color: #124E3B; }",
+    ".zhdict-note { background-color: #D6EFE3; border: 1px solid #1B7A5E; color: #000000; }",
+    ".zhdict-meta { border-bottom: 2px solid #1B7A5E; color: #2D4A3E; }",
+    ".moe-reading { background-color: #EEF7F3; border-left: 3px solid #1B7A5E; padding: 0.2em 0.55em; margin: 0.3em 0 0.5em 0; border-radius: 3px; }",
+    ".moe-field b { color: #1B7A5E; }",
+    "blockquote { border-left: 3px solid #A85224; background-color: #FCF6F0; padding: 0.25em 0.6em; color: #000000; }",
+    "hr, hr.moe-sep, hr.moe-record { border-top-color: #9CC5B5; }",
+    "a { color: #1A5FA8; }",
+}, "\n")
+
+SdcvBackend.COLOR_CSS_VERT = table.concat({
+    "h2 { color: #124E3B; }",
+    ".zhdict-note { background-color: #D6EFE3; border-radius: 3px; padding: 0.2em 0.08em; color: #000000; }",
+    ".zhdict-meta { border-left: 2px solid #1B7A5E; color: #2D4A3E; }",
+    ".moe-reading { background-color: #EEF7F3; border-top: 3px solid #1B7A5E; padding: 0.4em 0.2em; }",
+    ".moe-field b { color: #1B7A5E; }",
+    "blockquote { border-top: 3px solid #A85224; background-color: #FCF6F0; padding: 0.4em 0.2em; color: #000000; }",
+    "hr, hr.moe-sep, hr.moe-record { border-left-color: #9CC5B5; }",
+    "a { color: #1A5FA8; }",
+}, "\n")
+
 local function shellEscape(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end

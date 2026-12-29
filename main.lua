@@ -35,10 +35,12 @@ local SETTING_NATIVE_ANDROID_UNPACK_DZ = "zhdict_native_android_unpack_dz"
 local SETTING_KOBO_SLOT_FILENAME = "zhdict_kobo_slot_filename"
 local SETTING_KOBO_NATIVE_INSTALLED = "zhdict_kobo_native_installed"
 local SETTING_MOE_LAYOUT = "zhdict_moe_layout"
+local SETTING_COLOR_UI = "zhdict_color_ui"
 
 local VALID_DIRECTIONS = { both = true, s2t = true, t2s = true }
 local VALID_DISPLAY_SCRIPTS = { raw = true, trad = true, simp = true }
 local VALID_MOE_LAYOUTS = { horizontal = true, vertical = true }
+local VALID_COLOR_UI = { auto = true, bw = true }
 local VALID_FONT_SIZES = { small = true, medium = true, large = true, xlarge = true }
 local BODY_FONT_PX_MIN = 20
 local BODY_FONT_PX_MAX = 48
@@ -239,6 +241,14 @@ local function getMoeLayout()
     return "horizontal"
 end
 
+local function getColorUI()
+    local val = G_reader_settings and G_reader_settings:readSetting(SETTING_COLOR_UI)
+    if val == "bw" then
+        return "bw"
+    end
+    return "auto"
+end
+
 local ZhDict = WidgetContainer:extend{
     name = "pocketdictionary",
     is_doc_only = false,
@@ -320,6 +330,7 @@ function ZhDict:getOptions()
         kobo_slot_filename = getKoboSlotFilename(),
         kobo_native_installed = getKoboNativeInstalled(),
         moe_layout = getMoeLayout(),
+        color_ui = getColorUI(),
     }
 end
 
@@ -376,6 +387,8 @@ function ZhDict:setOption(name, value)
         saveSetting(SETTING_KOBO_NATIVE_INSTALLED, (type(value) == "table") and value or nil)
     elseif name == "moe_layout" and VALID_MOE_LAYOUTS[value] then
         saveSetting(SETTING_MOE_LAYOUT, value)
+    elseif name == "color_ui" and VALID_COLOR_UI[value] then
+        saveSetting(SETTING_COLOR_UI, value)
     end
 end
 

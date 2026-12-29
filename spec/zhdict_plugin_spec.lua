@@ -4383,6 +4383,72 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
         end
         fake_store.language = prev_lang
     end)
+
+    it("persists color_ui preference and keeps B&W theme unchanged on mono screens", function()
+        local ok_ffi, ffi = pcall(require, "ffi")
+        local cdata_colors = {}
+        if ok_ffi then
+            pcall(ffi.cdef, "typedef struct { uint32_t v; } pd_test_rgb32;")
+            pcall(ffi.metatype, "pd_test_rgb32", {
+                __eq = function(a, b)
+                    -- Mirror KOReader Blitbuffer ColorRGB32_mt.__eq crash on nil
+                    local bv = b.v
+                    return a.v == bv
+                end,
+            })
+        end
+        local function makeColor(hex)
+            if ok_ffi then
+                if not cdata_colors[hex] then
+                    local num = tonumber((hex:gsub("^#", "")), 16) or 0
+                    cdata_colors[hex] = ffi.new("pd_test_rgb32", num)
+                end
+                return cdata_colors[hex]
+            end
+            return "COLOR:" .. tostring(hex)
+        end
+
+        local saved_store = fake_store
+        saved_store.zhdict_color_ui = nil
+        local prev_cfs = package.loaded["ffi/blitbuffer"].colorFromString
+        local prev_ice = package.loaded["device"].screen.isColorEnabled
+
+        package.loaded["ffi/blitbuffer"].colorFromString = function(hex)
+            return makeColor(hex)
+        end
+        local color_flag = false
+        package.loaded["device"].screen.isColorEnabled = function()
+            return color_flag
+        end
+
+        local UI = dofile(root_dir .. "/zhdict_ui.lua")
+        local bw_win = {
+            get_options = function()
+                return { color_ui = saved_store.zhdict_color_ui or "auto" }
+            end,
+        }
+        assert.is_false(UI.getTheme(bw_win).is_color)
+
+        color_flag = true
+        local ct = UI.getTheme(bw_win)
+        assert.is_true(ct.is_color)
+        assert.are.equal(makeColor("#1B7A5E"), ct.brand)
+        assert.are.equal(makeColor("#1B7A5E"), ct.active_border)
+        assert.are.equal(makeColor("#C8EAD6"), ct.success_bg)
+
+        local SdcvBackend = dofile(root_dir .. "/zhdict_sdcv.lua")
+        assert.is_true(type(SdcvBackend.COLOR_CSS_HORIZ) == "string" and SdcvBackend.COLOR_CSS_HORIZ:find("#1B7A5E", 1, true) ~= nil)
+        assert.is_true(type(SdcvBackend.COLOR_CSS_VERT) == "string" and SdcvBackend.COLOR_CSS_VERT:find("#A85224", 1, true) ~= nil)
+        assert.is_true(SdcvBackend.DEFAULT_CSS:find("#1B7A5E", 1, true) == nil)
+        assert.is_true(SdcvBackend.VERTICAL_CSS:find("#1B7A5E", 1, true) == nil)
+
+        saved_store.zhdict_color_ui = "bw"
+        assert.is_false(UI.getTheme(bw_win).is_color)
+
+        saved_store.zhdict_color_ui = nil
+        package.loaded["ffi/blitbuffer"].colorFromString = prev_cfs
+        package.loaded["device"].screen.isColorEnabled = prev_ice
+    end)
 end)
 
 if standalone then

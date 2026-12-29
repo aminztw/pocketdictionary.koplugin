@@ -44,6 +44,77 @@ local Screen = Device.screen
 local COLOR_TEXT_MUTED = Blitbuffer.COLOR_GRAY_2
     or Blitbuffer.COLOR_GRAY_3
     or Blitbuffer.COLOR_DARK_GRAY
+
+local function isColorDevice()
+    if Screen and type(Screen.isColorEnabled) == "function" and Screen:isColorEnabled() == true then
+        return true
+    end
+    if Device and type(Device.hasColorScreen) == "function" and Device:hasColorScreen() == true then
+        return true
+    end
+    return false
+end
+
+local function resolveThemeColor(hex, fallback)
+    if Blitbuffer and type(Blitbuffer.colorFromString) == "function" then
+        local ok, c = pcall(Blitbuffer.colorFromString, hex)
+        -- Do NOT compare FFI ColorRGB32 cdata with nil (`c ~= nil`),
+        -- because Blitbuffer's ColorRGB32.__eq crashes when rhs is nil.
+        if ok and c then
+            return c
+        end
+    end
+    return fallback
+end
+
+local function getUiTheme(color_ui_pref)
+    local active_color = false
+    if color_ui_pref ~= "bw" and Blitbuffer and type(Blitbuffer.colorFromString) == "function" then
+        if Screen and type(Screen.isColorEnabled) == "function" then
+            active_color = Screen:isColorEnabled() == true
+        elseif Device and type(Device.hasColorScreen) == "function" then
+            active_color = Device:hasColorScreen() == true
+        end
+    end
+    if not active_color then
+        return {
+            is_color = false,
+            border = Blitbuffer.COLOR_GRAY,
+            border_dark = Blitbuffer.COLOR_DARK_GRAY,
+            border_strong = Blitbuffer.COLOR_BLACK,
+            divider = Blitbuffer.COLOR_GRAY,
+            active_bg = Blitbuffer.COLOR_LIGHT_GRAY,
+            active_border = Blitbuffer.COLOR_BLACK,
+            chip_bg = Blitbuffer.COLOR_WHITE,
+            chip_border = Blitbuffer.COLOR_GRAY,
+            cta_bg = Blitbuffer.COLOR_WHITE,
+            cta_border = Blitbuffer.COLOR_BLACK,
+            success_bg = Blitbuffer.COLOR_WHITE,
+            success_border = Blitbuffer.COLOR_BLACK,
+            accent_bg = Blitbuffer.COLOR_WHITE,
+            accent_border = Blitbuffer.COLOR_DARK_GRAY,
+            brand = nil,
+        }
+    end
+    return {
+        is_color = true,
+        brand = resolveThemeColor("#1B7A5E", Blitbuffer.COLOR_BLACK),
+        border = resolveThemeColor("#7A8B99", Blitbuffer.COLOR_GRAY),
+        border_dark = resolveThemeColor("#4F6375", Blitbuffer.COLOR_DARK_GRAY),
+        border_strong = resolveThemeColor("#1B7A5E", Blitbuffer.COLOR_BLACK),
+        divider = resolveThemeColor("#8FA3B3", Blitbuffer.COLOR_GRAY),
+        active_bg = resolveThemeColor("#C8EAD6", Blitbuffer.COLOR_LIGHT_GRAY),
+        active_border = resolveThemeColor("#1B7A5E", Blitbuffer.COLOR_BLACK),
+        chip_bg = resolveThemeColor("#ECF5F1", Blitbuffer.COLOR_WHITE),
+        chip_border = resolveThemeColor("#7A8B99", Blitbuffer.COLOR_GRAY),
+        cta_bg = resolveThemeColor("#C8EAD6", Blitbuffer.COLOR_WHITE),
+        cta_border = resolveThemeColor("#1B7A5E", Blitbuffer.COLOR_BLACK),
+        success_bg = resolveThemeColor("#C8EAD6", Blitbuffer.COLOR_WHITE),
+        success_border = resolveThemeColor("#1B7A5E", Blitbuffer.COLOR_BLACK),
+        accent_bg = resolveThemeColor("#FAD6C4", Blitbuffer.COLOR_WHITE),
+        accent_border = resolveThemeColor("#C0392B", Blitbuffer.COLOR_DARK_GRAY),
+    }
+end
 local function isAndroidDevice()
     return Device.isAndroid and Device:isAndroid()
 end
@@ -325,6 +396,11 @@ function ZhDictWindow:init()
     end
 
     self:rebuildUI()
+end
+
+function ZhDictWindow:getTheme()
+    local opts = (self.get_options and self.get_options()) or {}
+    return getUiTheme(opts.color_ui or "auto")
 end
 
 function ZhDictWindow:t(msgid)
@@ -872,7 +948,7 @@ function ZhDictWindow:buildInlineSearchPill(pill_w, sizes, ui_face_name, initial
     return makeCard(inner, pill_w, {
         radius = pill_radius,
         bordersize = 1, -- unscaled_size_check: ignore
-        color = Blitbuffer.COLOR_DARK_GRAY,
+        color = self:getTheme().border_strong,
         background = Blitbuffer.COLOR_WHITE,
         padding_top = 2,
         padding_bottom = 2,
@@ -1645,10 +1721,14 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
                 v_html_body = self.converter:convertHtmlText(v_html_body, display_script)
             end
             local cv = self:getCreVertical()
+            local is_color_ui = (self:getTheme().is_color == true)
+            local v_css = is_color_ui and self.backend.COLOR_CSS_VERT
+                and (self.backend.VERTICAL_CSS .. "\n" .. self.backend.COLOR_CSS_VERT)
+                or self.backend.VERTICAL_CSS
             local ok_v, vert_widget = pcall(function()
                 return cv.newWidget{
                     html_body = v_html_body,
-                    css = self.backend.VERTICAL_CSS,
+                    css = v_css,
                     font_size = font_size,
                     body_font_path = self:getValidatedFontPath("body_font"),
                     width = content_w,
@@ -1672,18 +1752,22 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         if should_convert then
             html_body = self.converter:convertHtmlText(html_body, display_script)
         end
-        local css = self.backend.DEFAULT_CSS
+        local is_color_ui = (self:getTheme().is_color == true)
+        local base_css = is_color_ui and self.backend.COLOR_CSS_HORIZ
+            and (self.backend.DEFAULT_CSS .. "\n" .. self.backend.COLOR_CSS_HORIZ)
+            or self.backend.DEFAULT_CSS
+        local css = base_css
         local res_dir = nil
         if self.fonts and self.fonts.buildBodyCss then
             local body_font = opts.body_font or ""
             local c_css = self._body_css_cache
-            if c_css and c_css.font == body_font and c_css.base == self.backend.DEFAULT_CSS then
+            if c_css and c_css.font == body_font and c_css.base == base_css then
                 css, res_dir = c_css.css, c_css.res_dir
             else
-                css, res_dir = self.fonts.buildBodyCss(self.backend.DEFAULT_CSS, opts.body_font)
+                css, res_dir = self.fonts.buildBodyCss(base_css, opts.body_font)
                 self._body_css_cache = {
                     font = body_font,
-                    base = self.backend.DEFAULT_CSS,
+                    base = base_css,
                     css = css,
                     res_dir = res_dir,
                 }
@@ -1907,11 +1991,12 @@ function ZhDictWindow:buildTagChips(words, max_w, sizes, ui_face_name)
                 self:performLookup(word, true)
             end,
         }
+        local theme = self:getTheme()
         local chip_frame = FrameContainer:new{
             radius = Screen:scaleBySize(12),
             bordersize = chip_border,
-            color = Blitbuffer.COLOR_GRAY,
-            background = Blitbuffer.COLOR_WHITE,
+            color = theme.chip_border,
+            background = theme.chip_bg,
             padding_top = Screen:scaleBySize(3),
             padding_bottom = Screen:scaleBySize(3),
             padding_left = chip_pad_h,
@@ -2380,11 +2465,12 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
     local tab_fs = math.min(sizes.ui_px, (tab_count >= 3) and 19 or 21)
     local inner_radius = Screen:scaleBySize(9)
 
+    local theme = self:getTheme()
     local seg_children = { align = "center" }
     for i = 1, #tab_specs do
         local spec = tab_specs[i]
         local display = spec.active and ("✓ " .. spec.label) or spec.label
-        local bg = spec.active and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE
+        local bg = spec.active and theme.active_bg or Blitbuffer.COLOR_WHITE
         if i > 1 then
             seg_children[#seg_children + 1] = HorizontalSpan:new{ width = tab_gap }
         end
@@ -2407,7 +2493,8 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
         seg_children[#seg_children + 1] = FrameContainer:new{
             width = tab_w,
             radius = inner_radius,
-            bordersize = 0,
+            bordersize = (spec.active and theme.is_color) and Screen:scaleBySize(1) or 0,
+            color = (spec.active and theme.is_color) and theme.active_border or nil,
             padding = 0,
             margin = 0,
             background = bg,
@@ -2418,7 +2505,7 @@ function ZhDictWindow:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
         width = inner_w,
         radius = Screen:scaleBySize(12),
         bordersize = seg_border,
-        color = Blitbuffer.COLOR_DARK_GRAY,
+        color = theme.border_dark,
         background = Blitbuffer.COLOR_WHITE,
         padding = inset,
         margin = 0,
@@ -2457,7 +2544,7 @@ function ZhDictWindow:buildChoicePill(text, opts_pill, sizes, ui_face_name, cb)
         width = pill_w,
         radius = outer_r,
         bordersize = border_px,
-        color = opts_pill.color or Blitbuffer.COLOR_DARK_GRAY,
+        color = opts_pill.color or self:getTheme().border_dark,
         background = bg,
         padding_top = pad_v,
         padding_bottom = pad_v,
@@ -3360,9 +3447,28 @@ function ZhDictWindow:rebuildUI()
         top_h = widgetHeight(top_bar, Screen:scaleBySize(60))
     end
 
+    local theme = self:getTheme()
+    local accent_bar = nil
+    local accent_bar_h = 0
+    if theme.is_color and theme.brand then
+        accent_bar_h = Screen:scaleBySize(3)
+        accent_bar = FrameContainer:new{
+            width = screen_w,
+            height = accent_bar_h,
+            bordersize = 0,
+            padding = 0,
+            margin = 0,
+            background = theme.brand,
+            CenterContainer:new{
+                dimen = Geom:new{ w = screen_w, h = accent_bar_h },
+                HorizontalSpan:new{ width = screen_w },
+            },
+        }
+    end
+
     local title_h = widgetHeight(title_bar, Screen:scaleBySize(64))
     local approx_footer_h = Screen:scaleBySize(56)
-    local approx_body_h = math.max(100, screen_h - title_h - top_h - sep_h - approx_footer_h)
+    local approx_body_h = math.max(100, screen_h - title_h - accent_bar_h - top_h - sep_h - approx_footer_h)
 
     local footer_bar
     if is_home then
@@ -3426,7 +3532,7 @@ function ZhDictWindow:rebuildUI()
         }
     end
     local footer_h = widgetHeight(footer_bar, approx_footer_h)
-    local body_h = math.max(100, screen_h - title_h - top_h - sep_h - footer_h)
+    local body_h = math.max(100, screen_h - title_h - accent_bar_h - top_h - sep_h - footer_h)
 
     local body_widget
     if is_home then
@@ -3451,6 +3557,9 @@ function ZhDictWindow:rebuildUI()
         align = "left",
         title_bar,
     }
+    if accent_bar then
+        content_items[#content_items + 1] = accent_bar
+    end
     if top_bar then
         content_items[#content_items + 1] = top_bar
     end
@@ -3675,6 +3784,8 @@ local ui_shared_ctx = {
     Progress = Progress,
     Screen = Screen,
     COLOR_TEXT_MUTED = COLOR_TEXT_MUTED,
+    isColorDevice = isColorDevice,
+    getUiTheme = getUiTheme,
     isAndroidDevice = isAndroidDevice,
     DIRECTION_ORDER = DIRECTION_ORDER,
     DISPLAY_SCRIPT_ORDER = DISPLAY_SCRIPT_ORDER,

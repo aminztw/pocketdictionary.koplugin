@@ -15,6 +15,7 @@ return function(ZhDictWindow, ctx)
     local VerticalSpan = ctx.VerticalSpan
     local Downloader = ctx.Downloader
     local Screen = ctx.Screen
+    local isColorDevice = ctx.isColorDevice
     local COLOR_TEXT_MUTED = ctx.COLOR_TEXT_MUTED
     local DIRECTION_ORDER = ctx.DIRECTION_ORDER
     local DISPLAY_SCRIPT_ORDER = ctx.DISPLAY_SCRIPT_ORDER
@@ -181,6 +182,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
     local sizes = self:getFontSizes()
     local ui_face_name = self:getUiFaceName()
     local opts = self.get_options()
+    local theme = self:getTheme()
     local outer_pad = Screen:scaleBySize(16)
     local inner_w = math.max(180, content_w - outer_pad * 2)
     local card_pad_h = Screen:scaleBySize(16)
@@ -258,15 +260,15 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 is_on and {
                     width = w,
                     bordersize = 2, -- unscaled_size_check: ignore
-                    color = Blitbuffer.COLOR_BLACK,
-                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                    color = theme.active_border,
+                    background = theme.active_bg,
                     bold = true,
                     padding_v = 5,
                     enabled = sp.enabled,
                 } or {
                     width = w,
                     bordersize = 1, -- unscaled_size_check: ignore
-                    color = Blitbuffer.COLOR_GRAY,
+                    color = theme.border,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
                     padding_v = 5,
@@ -540,18 +542,73 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             self:t("UI language"),
             self:uiLangLabel(opts.ui_lang),
             self:t("Switch"),
-            { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY }, -- unscaled_size_check: ignore
+            { bordersize = 1, color = theme.border_dark }, -- unscaled_size_check: ignore
             lang_cb
         )
         items[#items + 1] = makeCard(lang_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
-            color = Blitbuffer.COLOR_GRAY,
+            color = theme.border,
             padding_top = 9,
             padding_bottom = 9,
             padding_left = 14,
             padding_right = 14,
         })
+        if isColorDevice and isColorDevice() then
+            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+            local cur_color = opts.color_ui or "auto"
+            local color_specs = {
+                {
+                    key = "auto",
+                    label = self:t("Auto (color ink)"),
+                    active = (cur_color ~= "bw"),
+                    callback = function()
+                        applyOption(function()
+                            self.set_option("color_ui", "auto")
+                        end)
+                    end,
+                },
+                {
+                    key = "bw",
+                    label = self:t("B&W only"),
+                    active = (cur_color == "bw"),
+                    callback = function()
+                        applyOption(function()
+                            self.set_option("color_ui", "bw")
+                        end)
+                    end,
+                },
+            }
+            local color_card_body = VerticalGroup:new{
+                align = "left",
+                TextWidget:new{
+                    text = self:t("Color UI theme"),
+                    face = self:getUiFace(sizes.ui_px),
+                    bold = true,
+                    fgcolor = Blitbuffer.COLOR_BLACK,
+                    max_width = card_inner_w,
+                },
+                VerticalSpan:new{ width = Screen:scaleBySize(3) },
+                TextBoxWidget:new{
+                    text = self:t("Soft accents on color e-ink; B&W devices always stay high-contrast"),
+                    face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                    fgcolor = COLOR_TEXT_MUTED,
+                    width = card_inner_w,
+                    alignment = "left",
+                },
+                VerticalSpan:new{ width = Screen:scaleBySize(8) },
+                buildPillRow(color_specs, 8),
+            }
+            items[#items + 1] = makeCard(color_card_body, inner_w, {
+                radius = 12, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
+                color = theme.border,
+                padding_top = 9,
+                padding_bottom = 9,
+                padding_left = 14,
+                padding_right = 14,
+            })
+        end
     else
         items[#items + 1] = TextWidget:new{
             text = self:t("Chinese-only options; other languages are unchanged"),
@@ -1232,7 +1289,7 @@ function ZhDictWindow:openOverflowMenu()
                 end,
             },
         }
-        icon_names.check_plugin_update = "appbar.rotation"
+        icon_names.check_plugin_update = "appbar.tools"
     end
 
     if self.view_mode ~= "home" and self.view_mode ~= "guide"

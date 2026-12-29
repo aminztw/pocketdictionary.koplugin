@@ -1800,6 +1800,7 @@ end
 function ZhDictWindow:buildDictManagerBody(content_w, body_h)
     local sizes = self:getFontSizes()
     local ui_face_name = self:getUiFaceName()
+    local theme = self:getTheme()
     local outer_pad = Screen:scaleBySize(16)
     local inner_w = math.max(180, content_w - outer_pad * 2)
     local data = self:collectDictManagerData()
@@ -1960,8 +1961,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 width = cta_w,
                 radius = Screen:scaleBySize(14),
                 bordersize = cta_border,
-                color = Blitbuffer.COLOR_BLACK,
-                background = Blitbuffer.COLOR_WHITE,
+                color = theme.cta_border,
+                background = theme.cta_bg,
                 padding_top = Screen:scaleBySize(3),
                 padding_bottom = Screen:scaleBySize(3),
                 padding_left = cta_pad_h,
@@ -2118,8 +2119,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     is_on and {
                         width = pill_w,
                         bordersize = 2, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_BLACK,
-                        background = Blitbuffer.COLOR_WHITE,
+                        color = theme.success_border,
+                        background = theme.success_bg,
                         bold = true,
                     } or {
                         width = pill_w,
@@ -2384,8 +2385,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_opts = {
                         width = pill_w,
                         bordersize = 2, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_BLACK,
-                        background = Blitbuffer.COLOR_LIGHT_GRAY,
+                        color = theme.accent_border,
+                        background = theme.accent_bg,
                         bold = true,
                     }
                 elseif item.status == "installed" then
@@ -2393,8 +2394,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_opts = {
                         width = pill_w,
                         bordersize = 1, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_GRAY,
-                        background = Blitbuffer.COLOR_WHITE,
+                        color = theme.success_border,
+                        background = theme.success_bg,
                         bold = false,
                     }
                 else
@@ -2402,8 +2403,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_opts = {
                         width = pill_w,
                         bordersize = 2, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_BLACK,
-                        background = Blitbuffer.COLOR_WHITE,
+                        color = theme.active_border,
+                        background = theme.active_bg,
                         bold = true,
                     }
                 end
@@ -2476,13 +2477,13 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 is_cur and {
                     width = f_pill_w,
                     bordersize = 2, -- unscaled_size_check: ignore
-                    color = Blitbuffer.COLOR_BLACK,
-                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                    color = theme.active_border,
+                    background = theme.active_bg,
                     bold = true,
                 } or {
                     width = f_pill_w,
                     bordersize = 1, -- unscaled_size_check: ignore
-                    color = Blitbuffer.COLOR_GRAY,
+                    color = theme.border,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
                 },
@@ -2605,14 +2606,14 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     is_installed and {
                         width = pill_w,
                         bordersize = 1, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_GRAY,
-                        background = Blitbuffer.COLOR_WHITE,
+                        color = theme.success_border,
+                        background = theme.success_bg,
                         bold = false,
                     } or {
                         width = pill_w,
                         bordersize = 2, -- unscaled_size_check: ignore
-                        color = Blitbuffer.COLOR_BLACK,
-                        background = Blitbuffer.COLOR_WHITE,
+                        color = theme.active_border,
+                        background = theme.active_bg,
                         bold = true,
                     },
                     open_confirm
