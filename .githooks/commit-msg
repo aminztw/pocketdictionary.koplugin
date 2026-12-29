@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# Reject commit messages containing CJK characters so history stays English-only.
+set -eu
+
+MSG_FILE="${1:-}"
+if [ -z "${MSG_FILE}" ] || [ ! -f "${MSG_FILE}" ]; then
+    exit 0
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "${MSG_FILE}" <<'PY'
+import pathlib, re, sys
+
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+lines = [line for line in text.splitlines() if not line.startswith("#")]
+body = "\n".join(lines)
+
+cjk = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+if cjk.search(body):
+    sys.stderr.write(
+        "ERROR: Commit messages in pocketdictionary.koplugin must be written in English.\n"
+        "Please rewrite the message in English (e.g., 'feat: ...', 'fix: ...', 'docs: ...').\n"
+    )
+    sys.exit(1)
+PY
+fi

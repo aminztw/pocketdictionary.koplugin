@@ -12,6 +12,51 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check English-only commit messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          event = os.environ.get("EVENT_NAME", "")
+          base = ""
+          if event == "pull_request":
+              base = os.environ.get("PR_BASE_SHA", "")
+          else:
+              before = os.environ.get("PUSH_BEFORE", "")
+              if before and set(before) != {"0"}:
+                  base = before
+
+          rev_range = f"{base}..HEAD" if base else "HEAD"
+          shas = subprocess.check_output(
+              ["git", "rev-list", rev_range], text=True
+          ).splitlines()
+
+          cjk = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+          failures = []
+          for sha in shas:
+              msg = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%B", sha], text=True
+              )
+              if cjk.search(msg):
+                  first_line = msg.splitlines()[0] if msg.splitlines() else ""
+                  failures.append(f"{sha[:7]} {first_line}")
+
+          if failures:
+              sys.stderr.write(
+                  "Commit messages must be in English (no CJK characters):\n"
+                  + "\n".join(f"  - {item}" for item in failures)
+                  + "\n"
+              )
+              sys.exit(1)
+          print(f"Verified {len(shas)} commit(s): English-only commit messages OK.")
+          PY
 
       - name: Install LuaJIT and zip tools
         run: |
