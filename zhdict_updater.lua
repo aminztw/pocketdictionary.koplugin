@@ -291,6 +291,21 @@ function Updater.compareVersions(a, b)
     return 0
 end
 
+Updater.ALLOWED_ZIP_HOSTS = {
+    ["github.com"] = true,
+    ["objects.githubusercontent.com"] = true,
+    ["release-assets.githubusercontent.com"] = true,
+    ["codeload.github.com"] = true,
+}
+
+local function isAllowedZipHost(url)
+    local host = type(url) == "string" and url:match("^https://([^/:?#]+)") or nil
+    if not host then
+        return false
+    end
+    return Updater.ALLOWED_ZIP_HOSTS[host:lower()] == true
+end
+
 function Updater.parseManifest(raw_json, json_decode, opts)
     opts = opts or {}
     if type(raw_json) ~= "string" or raw_json == "" then
@@ -324,6 +339,9 @@ function Updater.parseManifest(raw_json, json_decode, opts)
     local is_http = opts.allow_http and url:sub(1, 7) == "http://"
     if not is_https and not is_http then
         return nil, "insecure_zip_url"
+    end
+    if is_https and not opts.allow_any_host and not isAllowedZipHost(url) then
+        return nil, "untrusted_zip_host"
     end
     if type(data.zip_sha256) ~= "string" or not data.zip_sha256:match("^[0-9a-fA-F]+$") or #data.zip_sha256 ~= 64 then
         return nil, "invalid_zip_sha256"

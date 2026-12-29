@@ -180,6 +180,11 @@ test("validates manifest schema, URL security, and SHA-256", function()
     end)
     assert_eq(e1, "insecure_zip_url")
 
+    local _, e1b = Updater.parseManifest("{}", function()
+        local d = decoder_ok(); d.zip_url = "https://evil.example.com/a.zip"; return d
+    end)
+    assert_eq(e1b, "untrusted_zip_host")
+
     local _, e2 = Updater.parseManifest("{}", function()
         local d = decoder_ok(); d.zip_sha256 = "short"; return d
     end)
