@@ -97,6 +97,16 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 
 Open top-right `☰` → **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, toggle auto-color / B&amp;W theme, and configure Chinese S2T/T2S, variants, erhua, display script, and MOE vertical/horizontal layout on KOReader TW. A built-in 5-language **Guide** is available from the home footer.
 
+## 🧭 KOReader TW Plugin Ecosystem
+
+| Project | Highlights |
+| --- | --- |
+| **[KOReader TW](https://github.com/aminztw/koreader-tw)** | Traditional Chinese vertical reading &amp; color e-ink tuning, bundling all four plugins below |
+| **[KaiJuan Library](https://github.com/aminztw/kaijuan.koplugin)** | Browse free legal Chinese catalogs &amp; private OPDS over Wi-Fi as clean offline books |
+| **Pocket Dictionary** *(This plugin)* | Official MOE dictionaries, vertical Moedict mode, cross-script lookup &amp; native sync |
+| **[TC Font Manager](https://github.com/aminztw/tcfontman.koplugin)** | One-tap Wi-Fi installer for open-source TC, S2T, CNS Ext-B &amp; Bopomofo fonts |
+| **[Offline Bopomofo](https://github.com/aminztw/bopomofo.koplugin)** | 170K+ phrase Daqian Zhuyin keyboard with low-flash updates &amp; live T/S toggle |
+
 ## 🙏 Development &amp; License
 
 - Architecture, tests, dictionary builders, and packaging: [`DEVELOPMENT.md`](DEVELOPMENT.md).

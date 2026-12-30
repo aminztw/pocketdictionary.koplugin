@@ -129,6 +129,16 @@ BOOX／HyRead 原生系統直接支援 StarDict，Kobo 則使用開放的 DictHT
 不會。內部設定鍵名維持 `zhdict_*`，升級都能直接沿用。
 </details>
 
+## 🧭 KOReader TW 繁中閱讀外掛家族
+
+| 專案 | 特色 |
+| --- | --- |
+| **[KOReader TW](https://github.com/aminztw/koreader-tw)** | 繁中直排、彩機優化、預載以下四支外掛 |
+| **[開卷文獻庫](https://github.com/aminztw/kaijuan.koplugin)** | 連 Wi-Fi 逛台灣公開書庫與自家 OPDS，一鍵排成離線電子書 |
+| **隨身辭典**（本外掛） | 教育部四部辭典、直排萌典、繁簡互通與原生書櫃同步 |
+| **[繁中字型管理](https://github.com/aminztw/tcfontman.koplugin)** | 免費開源正文、簡轉繁、全字庫 Ext-B 與注音字型一鍵安裝 |
+| **[離線注音鍵盤](https://github.com/aminztw/bopomofo.koplugin)** | 17 萬筆詞庫大千注音、低閃爍局部更新與即時繁簡切換 |
+
 ## 🙏 致謝與授權
 
 - 架構、測試、字典建置與打包流程見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
