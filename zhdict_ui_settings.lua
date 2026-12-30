@@ -28,6 +28,21 @@ return function(ZhDictWindow, ctx)
     local makeCard = ctx.makeCard
     local TappableBox = ctx.TappableBox
 
+    local function runTrappedSubprocess(Trapper, InfoMessage, task_fn, message_text)
+        local trap_msg = InfoMessage:new{ text = message_text }
+        UIManager:show(trap_msg)
+        if type(UIManager.forceRePaint) == "function" then
+            UIManager:forceRePaint()
+        end
+        local completed, payload = Trapper:dismissableRunInSubprocess(task_fn, trap_msg)
+        trap_msg.dismiss_callback = nil
+        UIManager:close(trap_msg)
+        if type(UIManager.forceRePaint) == "function" then
+            UIManager:forceRePaint()
+        end
+        return completed, payload
+    end
+
 function ZhDictWindow:openDataLicensePage()
     local ok, TextViewer = pcall(require, "ui/widget/textviewer")
     if not ok or not TextViewer then
