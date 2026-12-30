@@ -1,33 +1,62 @@
 <div align="center">
 
-# pocketdictionary.koplugin — 隨身辭典
+# 隨身辭典（pocketdictionary.koplugin）
 
-連 Wi-Fi 直接下載並離線查詢教育部辭典與多語字典，也能同步給 Kobo、BOOX、HyRead 原生閱讀器。
+**遇見生字，不必放下閱讀器去滑手機。**
+
+連上 Wi-Fi，把教育部四部辭典與多語 StarDict 裝進閱讀器；<br />
+平常翻頁零常駐負擔，查字時全螢幕大字、繁簡互通，<br />
+**還能直排讀萌典、同步進 Kobo／BOOX／HyRead 原生書櫃。**
 
 [![Release](https://img.shields.io/github/v/release/aminztw/pocketdictionary.koplugin?label=Release&style=flat-square&color=2f363d)](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Kindle%20%7C%20Kobo%20%7C%20Android-586069?style=flat-square)](#快速安裝)
 [![License](https://img.shields.io/badge/License-GPL--3.0-586069?style=flat-square)](LICENSE)
 
-[⬇️ 下載最新版](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 快速安裝](#快速安裝) · [⭐ 核心特色](#核心特色) · [📱 原生閱讀器字典](#原生閱讀器) · [❓ 常見問題](#常見問題) · [🛠️ 開發說明](DEVELOPMENT.md) · [🌐 English](README.en.md)
+[⬇️ 下載最新版](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 快速安裝](#快速安裝) · [📱 原生閱讀器字典](#原生閱讀器) · [⚙️ 設定與自訂](#設定) · [❓ 常見問題](#常見問題) · [🛠️ 開發說明](DEVELOPMENT.md) · [🌐 English](README.en.md)
+
+<br />
+
+<img src="docs/images/hero.png" width="880" alt="隨身辭典實機畫面：搜尋首頁、全螢幕釋義頁與教育部辭典直排模式" />
 
 </div>
 
 ---
 
-| <img src="docs/images/kindle-pocket-dictionary.png" width="240" alt="Pocket Dictionary 實際首頁截圖" /> | <img src="docs/images/kindle-pocket-dictionary-result.png" width="240" alt="Pocket Dictionary 實際查詢結果截圖" /> |
+讀書最掃興的時刻，是遇到一個生字或典故，卻得拿起手機解鎖、開瀏覽器、再被訊息分心。**隨身辭典**為電子紙重新設計了查字體驗——平常靜靜待在選單裡不拖慢翻頁，想查才打開，查完就回到書裡。
+
+## 一、連上 Wi-Fi 就裝好：教育部辭典 × 多語書架
+
+不用接電腦找字典檔。打開 **管理字典**，直接下載教育部《重編國語辭典修訂本（萌典）》、《簡編本》、《成語典》、《小字典》與多語 StarDict 字典。下載前自動檢查剩餘空間、點一下即可取消進度，日後也能一鍵檢查更新；裝完之後，飛航模式隨時都能查。
+
+| <img src="docs/images/kindle-pocket-dictionary.png" width="240" alt="隨身辭典搜尋首頁實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="管理字典與教育部辭典下載頁實機截圖" /> |
 | :---: | :---: |
-| **搜尋首頁**<br />字型與版面依設備自動調整 | **查詢結果頁**<br />查詢「圖書館」釋義與交叉引用 |
-| <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="教育部辭典直排模式實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="管理字典與中文辭典下載頁實機截圖" /> |
-| **教育部辭典直排模式**<br />注音聲調靠右、由右至左翻頁 | **一鍵下載官方辭典**<br />連 Wi-Fi 裝好離線查，可同步原生系統 |
+| **搜尋首頁**<br />大字清爽、依螢幕自動調整排版 | **一鍵下載官方辭典**<br />裝完離線可用，支援空間檢查與更新 |
 
-<a id="核心特色"></a>
-## ⭐ 核心特色
+## 二、橫排清晰、直排對味：像翻一本真正的中文字典
 
-- **外掛內直接下載字典**：連 Wi-Fi 即可抓《重編（萌典）》、《簡編本》、《成語典》、《小字典》四部教育部辭典與多語字典，含空間檢查與點一下取消進度，裝完離線可用。
-- **繁簡互通與英文詞形還原**：查 `头发` 找到 `頭髮`、查 `发` 補上 `發／髮`，也支援異體字、兒化音與 `running → run`、`went → go`。
-- **教育部辭典直排顯示（KOReader TW）**：於支援直排的 KOReader TW 上，四部教育部辭典提供結果頁一鍵切換直排／橫排與設定切換，含韻母右側注音聲調、數字縱中橫、由右至左分頁與詞條連結跳查（原版 KOReader 自動隱藏、零額外負擔）。
-- **同步給原生閱讀器**：一鍵裝進 **Kobo** 原生書櫃，或匯出給 **BOOX、HyRead** 原生系統使用。
-- **全螢幕好讀、零常駐負擔**：大字級、可調字型、歷史／收藏與交叉引用跳查；平常翻頁閱讀不掛載額外功能。
+在支援直排的 **[KOReader TW](https://github.com/aminztw/koreader-tw)** 上，四部教育部辭典提供結果頁一鍵切換「**直排／橫排**」：注音聲調乖乖落在韻母右側、一到二位數字自動縱中橫、由右至左自然翻頁，還能直接點選釋義裡的詞條連結跳查（在原版 KOReader 會自動隱藏，零額外負擔）。
+
+| <img src="docs/images/kindle-pocket-dictionary-result.png" width="240" alt="隨身辭典橫排查詢結果實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="教育部辭典直排模式實機截圖" /> |
+| :---: | :---: |
+| **全螢幕橫排釋義**<br />大字高對比、交叉引用點一下跳查 | **教育部辭典直排模式**<br />右側注音聲調、數字縱中橫、由右至左翻頁 |
+
+## 三、繁簡異體與英文詞形，怎麼打都查得到
+
+書裡出現簡體字、異體字、兒化音或英文變化形，不必自己先轉換。查 `图书馆` 自動帶出 **`圖書館`**、查 `发` 補上 `發／髮`，查英文也會自動還原 `running → run`、`went → go`，讓你順順查完繼續看書。
+
+| <img src="docs/images/kindle-pocket-dictionary-s2t.png" width="240" alt="簡體字自動轉繁查詢圖書館實機截圖" /> |
+| :---: |
+| **繁簡自動互通**<br />輸入 `图书馆` 自動比對並標示 `图书馆 → 圖書館` |
+
+## 四、裝一次，連原生書櫃一起用
+
+除了在 KOReader 內查詢，隨身辭典也能把字典直接同步給閱讀器的原生系統：**Kobo** 原生書櫃一鍵安裝、**BOOX / HyRead** 一鍵匯出至系統字典目錄。離開 KOReader 後長按書頁字詞，一樣有熟悉的教育部辭典陪伴。
+
+| <img src="docs/images/kindle-pocket-dictionary-native.png" width="240" alt="匯出到閱讀器原生字典詳情對話框實機截圖" /> |
+| :---: |
+| **匯出到原生系統**<br />詳情頁一鍵同步給 BOOX／HyRead 原生字典 |
+
+---
 
 <a id="快速安裝"></a>
 ## 🚀 快速安裝
@@ -45,7 +74,7 @@
    | **Android** | `/sdcard/koreader/plugins/pocketdictionary.koplugin/` |
 
 3. 重新啟動 KOReader，從 **搜尋 → 隨身辭典**、閱讀反白選單或綁定手勢開啟。
-4. 連上 Wi-Fi 點 **下載官方中文辭典**（或 **管理字典 → 下載中文／下載多語**）安裝字典；日後可在同頁面點 **檢查更新**。
+4. 連上 Wi-Fi 點 **下載官方中文辭典**（或 **管理字典 → 中文辭典／多語辭典**）安裝字典；日後可在同頁面點 **檢查更新**。
 
 > [!NOTE]
 > **從舊版 `zhdict.koplugin` 升級**：請先移除或改名舊資料夾；原有設定、歷史與收藏都會保留。
@@ -59,13 +88,13 @@
 <a id="原生閱讀器"></a>
 ## 📱 同步到原生閱讀器
 
-- **Kobo（Nickel）**：在 **管理字典 → 下載中文** 點任一部教育部辭典 → **設為 Kobo 原生字典**，會自動安裝到 `.kobo/custom-dict/dicthtml-TW.zip`（原生介面顯示「客製化／TW」，可在 **更多 → Kobo 原生字典設定** 切換檔名或移除）。離開 KOReader 後長按字詞即可查。
-- **BOOX／HyRead（Android）**：在 **管理字典 → 已安裝** 點詳情 → **匯出到閱讀器原生字典**（預設 BOOX `/storage/emulated/0/dicts`、HyRead `/storage/emulated/0/Dict`）。自訂路徑與 HyRead 用的 `.dict.dz` 解壓位於 **更多 → 閱讀器原生字典設定**。
+- **Kobo（Nickel）**：在 **管理字典 → 中文辭典** 點任一部教育部辭典 → **設為 Kobo 原生字典**，會自動安裝到 `.kobo/custom-dict/dicthtml-TW.zip`（原生介面顯示「客製化／TW」，可在 **更多 → Kobo 原生字典設定** 切換檔名或移除）。離開 KOReader 後長按字詞即可查。
+- **BOOX／HyRead（Android）**：在 **管理字典 → 已安裝** 點字典詳情 → **匯出到閱讀器原生字典**（預設 BOOX `/storage/emulated/0/dicts`、HyRead `/storage/emulated/0/Dict`）。自訂路徑與 HyRead 用的 `.dict.dz` 解壓位於 **更多 → 閱讀器原生字典設定**。
 
 <a id="設定"></a>
 ## ⚙️ 設定與自訂
 
-點右上角 **設定** 可調整介面／釋義字級與字型、切換 5 種介面語言，以及繁簡查詢方向、異體字、兒化音、顯示字體與教育部辭典直排／橫排切換（KOReader TW）；首頁底部也附 5 語操作 **說明**。
+點右上角 `☰` → **設定** 可調整介面／釋義字級與字型、切換 5 種介面語言、自動彩墨／黑白主題，以及繁簡查詢方向、異體字、兒化音、顯示字體與教育部辭典直排／橫排切換（KOReader TW）；首頁底部也附 5 語操作 **說明**。
 
 <a id="常見問題"></a>
 ## ❓ 常見問題

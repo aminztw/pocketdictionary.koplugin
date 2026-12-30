@@ -1,33 +1,62 @@
 <div align="center">
 
-# pocketdictionary.koplugin — Pocket Dictionary
+# Pocket Dictionary (`pocketdictionary.koplugin`)
 
-Download official Taiwanese MOE and multilingual StarDict dictionaries over Wi-Fi, with native Kobo, BOOX, and HyRead integration.
+**Look up any word without reaching for your phone.**
+
+Download official Taiwanese MOE dictionaries and multilingual StarDict catalogs over Wi-Fi.<br />
+Zero reading overhead when you turn pages—full-screen clarity, cross-script Chinese &amp; English stemming,<br />
+**vertical MOE typesetting, and native Kobo / BOOX / HyRead integration when you need it.**
 
 [![Release](https://img.shields.io/github/v/release/aminztw/pocketdictionary.koplugin?label=Release&style=flat-square&color=2f363d)](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Kindle%20%7C%20Kobo%20%7C%20Android-586069?style=flat-square)](#install)
 [![License](https://img.shields.io/badge/License-GPL--3.0-586069?style=flat-square)](LICENSE)
 
-[⬇️ Download Latest](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 Quick Install](#install) · [⭐ Key Features](#features) · [📱 Native Dictionaries](#native) · [🛠️ Development](DEVELOPMENT.md) · [🌐 繁體中文](README.md)
+[⬇️ Download Latest](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 Quick Install](#install) · [📱 Native Dictionaries](#native) · [⚙️ Settings](#settings) · [🛠️ Development](DEVELOPMENT.md) · [🌐 繁體中文](README.md)
+
+<br />
+
+<img src="docs/images/hero-en.png" width="880" alt="Pocket Dictionary screenshots: search home, English lookup result, and MOE vertical mode" />
 
 </div>
 
 ---
 
-| <img src="docs/images/kindle-pocket-dictionary-en.png" width="240" alt="Pocket Dictionary English home screen" /> | <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="240" alt="Pocket Dictionary English lookup result" /> |
+Nothing breaks reading flow faster than unlocking your phone just to check a word. **Pocket Dictionary** is built specifically for e-ink: it stays completely dormant while you read, opens into a calm full-screen workspace when you tap a word, and works fully offline once installed.
+
+## 1. Install over Wi-Fi, Read Offline
+
+Skip USB cables and manual file hunting. Open **Manage dictionaries** to grab the four official Taiwanese MOE Chinese dictionaries (Revised / Moedict, Concised, Idioms, Mini) alongside multilingual StarDict catalogs. Every download checks free space first, supports one-tap cancel, and checks for updates right inside the app.
+
+| <img src="docs/images/kindle-pocket-dictionary-en.png" width="240" alt="Pocket Dictionary English home screen" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="Manage dictionaries Chinese MOE tab screenshot" /> |
 | :---: | :---: |
-| **Search Home**<br />Dictionary switcher, history, and favorites | **Lookup Result**<br />Full-screen result view for “library” |
-| <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="MOE dictionary vertical mode screenshot" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="Manage dictionaries Chinese MOE tab screenshot" /> |
-| **MOE Vertical Mode (KOReader TW)**<br />Right-side Bopomofo tones &amp; RTL paging | **In-App MOE Downloads**<br />One-tap install over Wi-Fi for offline use |
+| **Search Home**<br />Clean layout with dictionary switcher &amp; history | **In-App Dictionary Downloads**<br />Install official MOE &amp; multilingual packs offline |
 
-<a id="features"></a>
-## ⭐ Key Features
+## 2. Clear Horizontally, Authentic Vertically
 
-- **In-app Wi-Fi downloads**: Install the four MOE Chinese dictionaries (Revised, Concised, Idioms, Mini) and multilingual StarDict catalogs with free-space checks and cancelable progress.
-- **Cross-script Chinese & English stemming**: `头发` finds `頭髮`, `发` adds `發`/`髮`, plus variants, erhua stripping, and `running → run` / `went → go`.
-- **Vertical layout for MOE dictionaries (KOReader TW)**: On vertical-capable KOReader TW builds, the four MOE Chinese dictionaries support one-tap horizontal/vertical switching on the result page and in Settings, with right-side Bopomofo tone placement, upright 1–2 digit numerals, RTL pagination, and cross-reference link tapping (automatically hidden with zero overhead on vanilla KOReader).
-- **Native reader integration**: Install MOE dictionaries directly into **Kobo**, or export StarDict dictionaries to **BOOX** and **HyRead**.
-- **Clean full-screen UI, zero reading overhead**: Adjustable fonts/sizes, history, favorites, and cross-reference links with no background reading hooks.
+On vertical-capable **[KOReader TW](https://github.com/aminztw/koreader-tw)** builds, all four MOE Chinese dictionaries offer a one-tap **Vertical / Horizontal** toggle right on the result page—complete with right-side Bopomofo tone placement, upright 1–2 digit numerals, RTL paging, and clickable cross-references (automatically hidden with zero overhead on vanilla KOReader).
+
+| <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="240" alt="Pocket Dictionary English lookup result" /> | <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="MOE dictionary vertical mode screenshot" /> |
+| :---: | :---: |
+| **Full-Screen Definitions**<br />Generous typography with English WordNet + Wiktionary | **MOE Vertical Mode (KOReader TW)**<br />Right-side Bopomofo tones &amp; RTL pagination |
+
+## 3. Cross-Script Chinese &amp; English Stemming
+
+Read across scripts and inflections effortlessly. Looking up simplified `图书馆` automatically matches **`圖書館`**, single-character `发` expands to `發` / `髮`, print variants and trailing erhua are normalized, and English queries stem `running → run` and `went → go`.
+
+| <img src="docs/images/kindle-pocket-dictionary-s2t.png" width="240" alt="Cross-script lookup matching simplified to traditional screenshot" /> |
+| :---: |
+| **Cross-Script Matching**<br />Query `图书馆` to match `圖書館` directly on-device |
+
+## 4. One Download, Native Reader Support Too
+
+Share the dictionaries you install with your e-reader's built-in shelf: install MOE dictionaries directly into **Kobo (Nickel)**, or export StarDict packs to **BOOX** and **HyRead** native dictionary folders with a single tap.
+
+| <img src="docs/images/kindle-pocket-dictionary-native.png" width="240" alt="Export dictionary to native reader dialog screenshot" /> |
+| :---: |
+| **Native Reader Export**<br />One-tap export for BOOX / HyRead native dictionaries |
+
+---
 
 <a id="install"></a>
 ## 🚀 Quick Install
@@ -44,8 +73,8 @@ Download official Taiwanese MOE and multilingual StarDict dictionaries over Wi-F
    | **Kobo** | `.adds/koreader/plugins/pocketdictionary.koplugin/` (show hidden files) |
    | **Android** | `/sdcard/koreader/plugins/pocketdictionary.koplugin/` |
 
-3. Restart KOReader and open **Search → Pocket Dictionary** (or from highlight menu / gestures).
-4. Over Wi-Fi, open **Manage dictionaries** to install from **Multilingual** or **Chinese (MOE)** tabs; tap **Check for updates** anytime to refresh MOE data.
+3. Restart KOReader and open **Search → Pocket Dictionary** (or from the highlight menu / gestures).
+4. Over Wi-Fi, open **Manage dictionaries** to install from **Chinese (MOE)** or **Multilingual** tabs; tap **Check for updates** anytime to refresh MOE data.
 
 > [!NOTE]
 > **Upgrading from `zhdict.koplugin`**: Remove or rename the old folder first; settings, history, and favorites are preserved.
@@ -65,9 +94,9 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 <a id="settings"></a>
 ## ⚙️ Settings
 
-Open top-right **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, and configure Chinese S2T/T2S, variants, erhua, display script, and MOE vertical/horizontal layout on KOReader TW. A built-in 5-language **Guide** is available from the home footer.
+Open top-right `☰` → **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, toggle auto-color / B&amp;W theme, and configure Chinese S2T/T2S, variants, erhua, display script, and MOE vertical/horizontal layout on KOReader TW. A built-in 5-language **Guide** is available from the home footer.
 
-## 🙏 Development & License
+## 🙏 Development &amp; License
 
 - Architecture, tests, dictionary builders, and packaging: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 - Plugin code: **GNU GPLv3** ([`LICENSE`](LICENSE)) · OpenCC data: Apache 2.0 · Optional MOE dictionaries: **CC BY-ND 3.0 TW** ([`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)).
