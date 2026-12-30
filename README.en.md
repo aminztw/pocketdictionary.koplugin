@@ -90,6 +90,7 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 
 - **Kobo (Nickel)**: In **Chinese (MOE)**, select a dictionary → **Set as Kobo native dictionary** (installs to `.kobo/custom-dict/dicthtml-TW.zip`, shown as "Custom / TW"; switch slot or remove under **More → Kobo native dictionary settings**).
 - **BOOX / HyRead (Android)**: In **Manage dictionaries → Installed**, open details → **Export to native reader dictionary** (defaults: BOOX `/storage/emulated/0/dicts`, HyRead `/storage/emulated/0/Dict`; custom path and `.dict.dz` unpacking under **More → Native reader dictionary settings**).
+- **Kindle**: Not currently included in native-shelf sync because Kindle's built-in reader requires Amazon's proprietary MOBI dictionary format (whose official `kindlegen` compiler is closed-source and discontinued); all MOE and StarDict dictionaries still work fully offline inside KOReader on Kindle.
 
 <a id="settings"></a>
 ## ⚙️ Settings

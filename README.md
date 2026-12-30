@@ -118,6 +118,12 @@
 </details>
 
 <details>
+<summary>為什麼「同步到原生閱讀器」不包含 Kindle？</summary>
+
+BOOX／HyRead 原生系統直接支援 StarDict，Kobo 則使用開放的 DictHTML 格式（可由開源工具 `dictgen` 預先編譯）；而 Kindle 原生書櫃只接受 Amazon 專有的 MOBI 字典格式，官方編譯工具 `kindlegen` 已停止維護且為閉源授權，暫不適合直接納入公開自動化流程。在 Kindle 的 **KOReader 內**仍可完整離線使用全部教育部與多語字典。
+</details>
+
+<details>
 <summary>改名或更新後設定會不見嗎？</summary>
 
 不會。內部設定鍵名維持 `zhdict_*`，升級都能直接沿用。
