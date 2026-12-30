@@ -667,6 +667,92 @@ describe("zhdict sdcv backend", function()
         assert.are.equal(0, #no_results)
         assert.are.equal("no_results", no_result_err)
 
+        -- Multi-candidate fallback on startSdcv-only bridge must query every candidate word.
+        local fallback_calls = {}
+        reader_dictionary.startSdcv = function(self_dict, word, dict_names, fuzzy)
+            fallback_calls[#fallback_calls + 1] = word
+            if word == "图书馆" then
+                return {
+                    { dict = "Not available", word = word, definition = "No results.", no_result = true },
+                }
+            end
+            return {
+                { dict = "萌典", word = "圖書館", definition = "收藏圖書的地方" },
+            }
+        end
+        backend:clearLookupCache()
+        local multi_fb_results, multi_fb_err = backend:lookupWords({ "图书馆", "圖書館" }, {
+            exact = true,
+            enabled_dicts = { "萌典" },
+        })
+        assert.is_nil(multi_fb_err)
+        assert.are.equal(2, #fallback_calls)
+        assert.are.equal("图书馆", fallback_calls[1])
+        assert.are.equal("圖書館", fallback_calls[2])
+        assert.are.equal(1, #multi_fb_results)
+        assert.are.equal("圖書館", multi_fb_results[1].word)
+
+        -- Preferred Android rawSdcv path receives all candidate words in a single call.
+        local raw_calls = {}
+        local raw_reader = {
+            data_dir = "/original/dict",
+            rawSdcv = function(self_dict, words, dict_names, fuzzy, msg)
+                raw_calls[#raw_calls + 1] = {
+                    words = words,
+                    dict_names = dict_names,
+                    fuzzy = fuzzy,
+                    msg = msg,
+                    data_dir = self_dict.data_dir,
+                }
+                return false, {
+                    {},
+                    {
+                        { dict = "萌典", word = "圖書館", definition = "收藏圖書的地方" },
+                        { dict = "萌典", word = "圖書館", definition = "收藏圖書的地方" },
+                    },
+                }
+            end,
+        }
+        local raw_backend = SdcvBackend:new{
+            data_dirs = {},
+            reader_dictionary = raw_reader,
+        }
+        raw_backend.dict_dirs = {
+            ["萌典"] = { "/plugin/dicts/moedict" },
+        }
+        raw_backend.cached_dicts = { "萌典" }
+        local raw_results, raw_err = raw_backend:lookupWords({ "图书馆", "圖書館" }, {
+            exact = true,
+            enabled_dicts = { "萌典" },
+        })
+        assert.is_nil(raw_err)
+        assert.are.equal(1, #raw_calls)
+        assert.are.equal(2, #raw_calls[1].words)
+        assert.are.equal("图书馆", raw_calls[1].words[1])
+        assert.are.equal("圖書館", raw_calls[1].words[2])
+        assert.is_false(raw_calls[1].fuzzy)
+        assert.is_false(raw_calls[1].msg)
+        assert.are.equal("/plugin/dicts/moedict", raw_calls[1].data_dir)
+        assert.are.equal("/original/dict", raw_reader.data_dir)
+        assert.are.equal(1, #raw_results)
+        assert.are.equal("圖書館", raw_results[1].word)
+
+        raw_reader.rawSdcv = function()
+            return false, nil
+        end
+        raw_backend:clearLookupCache()
+        local raw_no_dict, raw_no_dict_err = raw_backend:lookupWords({ "图书馆", "圖書館" }, { exact = true })
+        assert.are.equal(0, #raw_no_dict)
+        assert.are.equal("no_dict_dirs", raw_no_dict_err)
+
+        raw_reader.rawSdcv = function()
+            return false, { {}, {} }
+        end
+        raw_backend:clearLookupCache()
+        local raw_empty, raw_empty_err = raw_backend:lookupWords({ "图书馆", "圖書館" }, { exact = true })
+        assert.are.equal(0, #raw_empty)
+        assert.are.equal("no_results", raw_empty_err)
+
         package.loaded["device"] = prev_device_loaded
         package.preload["device"] = prev_device_preload
         package.loaded["libs/libkoreader-lfs"] = prev_lfs_loaded

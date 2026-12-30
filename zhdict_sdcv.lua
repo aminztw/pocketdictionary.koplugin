@@ -1065,7 +1065,8 @@ function SdcvBackend:lookupWords(words, opts)
     local ok_dev, Device = pcall(require, "device")
     if ok_dev and Device and Device.isAndroid and Device:isAndroid()
         and self.reader_dictionary
-        and type(self.reader_dictionary.startSdcv) == "function" then
+        and (type(self.reader_dictionary.rawSdcv) == "function"
+            or type(self.reader_dictionary.startSdcv) == "function") then
         if not self.dict_dirs then
             self:listDictionaries(false)
         end
@@ -1076,12 +1077,29 @@ function SdcvBackend:lookupWords(words, opts)
         if type(target_names) == "table" and #target_names > 0 then
             local reader_dictionary = self.reader_dictionary
             local original_data_dir = reader_dictionary.data_dir
+            local use_raw_sdcv = type(reader_dictionary.rawSdcv) == "function"
             local results = {}
             local seen = {}
             local no_result_marker = false
             local no_dict_marker = false
             local bridge_failed = false
             local seen_owner_names = {}
+
+            local function addAndroidItem(name, word, definition)
+                if name == "" then
+                    no_dict_marker = true
+                elseif definition ~= "" then
+                    local key = name .. "\0" .. word .. "\0" .. definition
+                    if not seen[key] then
+                        seen[key] = true
+                        results[#results + 1] = {
+                            dict = name,
+                            word = word,
+                            definition = definition,
+                        }
+                    end
+                end
+            end
 
             for i = 1, #target_names do
                 local dict_name = target_names[i]
@@ -1095,38 +1113,74 @@ function SdcvBackend:lookupWords(words, opts)
                     if type(owner_dir) == "string" and owner_dir ~= ""
                         and not seen_owner_names[owner_key] then
                         seen_owner_names[owner_key] = true
-                        reader_dictionary.data_dir = owner_dir
-                        local ok_reader, reader_results = pcall(function()
-                            return reader_dictionary:startSdcv(
-                                query_words[1],
-                                { dict_name },
-                                exact == false
-                            )
-                        end)
-                        reader_dictionary.data_dir = original_data_dir
-                        if not ok_reader then
-                            bridge_failed = true
-                        elseif type(reader_results) == "table" then
-                            for k = 1, #reader_results do
-                                local item = reader_results[k]
-                                if type(item) == "table" then
-                                    if item.no_result == true then
-                                        no_result_marker = true
-                                    else
-                                        local name = tostring(item.dict or "")
-                                        local word = tostring(item.word or query_words[1])
-                                        local definition = tostring(item.definition or "")
-                                        if name == "" then
-                                            no_dict_marker = true
-                                        elseif definition ~= "" then
-                                            local key = name .. "\0" .. word .. "\0" .. definition
-                                            if not seen[key] then
-                                                seen[key] = true
-                                                results[#results + 1] = {
-                                                    dict = name,
-                                                    word = word,
-                                                    definition = definition,
-                                                }
+                        if use_raw_sdcv then
+                            reader_dictionary.data_dir = owner_dir
+                            local ok_reader, _, all_results = pcall(function()
+                                return reader_dictionary:rawSdcv(
+                                    query_words,
+                                    { dict_name },
+                                    exact == false,
+                                    false
+                                )
+                            end)
+                            reader_dictionary.data_dir = original_data_dir
+                            if not ok_reader then
+                                bridge_failed = true
+                            elseif all_results == nil then
+                                no_dict_marker = true
+                            elseif type(all_results) == "table" then
+                                local found_any = false
+                                for w = 1, #all_results do
+                                    local bucket = all_results[w]
+                                    if type(bucket) == "table" then
+                                        for k = 1, #bucket do
+                                            local item = bucket[k]
+                                            if type(item) == "table" then
+                                                if item.no_result == true then
+                                                    no_result_marker = true
+                                                else
+                                                    local name = tostring(item.dict or "")
+                                                    local word = tostring(item.word or query_words[w] or query_words[1])
+                                                    local definition = tostring(item.definition or "")
+                                                    if name ~= "" and definition ~= "" then
+                                                        found_any = true
+                                                    end
+                                                    addAndroidItem(name, word, definition)
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                if not found_any then
+                                    no_result_marker = true
+                                end
+                            end
+                        else
+                            for w = 1, #query_words do
+                                local qword = query_words[w]
+                                reader_dictionary.data_dir = owner_dir
+                                local ok_reader, reader_results = pcall(function()
+                                    return reader_dictionary:startSdcv(
+                                        qword,
+                                        { dict_name },
+                                        exact == false
+                                    )
+                                end)
+                                reader_dictionary.data_dir = original_data_dir
+                                if not ok_reader then
+                                    bridge_failed = true
+                                    break
+                                elseif type(reader_results) == "table" then
+                                    for k = 1, #reader_results do
+                                        local item = reader_results[k]
+                                        if type(item) == "table" then
+                                            if item.no_result == true then
+                                                no_result_marker = true
+                                            else
+                                                local name = tostring(item.dict or "")
+                                                local word = tostring(item.word or qword)
+                                                local definition = tostring(item.definition or "")
+                                                addAndroidItem(name, word, definition)
                                             end
                                         end
                                     end
