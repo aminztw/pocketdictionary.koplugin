@@ -10,7 +10,7 @@ Zero reading overhead when you turn pages—full-screen clarity, cross-script Ch
 
 [![Release](https://img.shields.io/github/v/release/aminztw/pocketdictionary.koplugin?label=Release&style=flat-square&color=2f363d)](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Kindle%20%7C%20Kobo%20%7C%20Android-586069?style=flat-square)](#install)
-[![License](https://img.shields.io/badge/License-GPL--3.0-586069?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-586069?style=flat-square)](LICENSE)
 
 [⬇️ Download Latest](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 Quick Install](#install) · [📱 Native Dictionaries](#native) · [⚙️ Settings](#settings) · [🛠️ Development](DEVELOPMENT.md) · [🌐 繁體中文](README.md)
 
@@ -100,4 +100,4 @@ Open top-right `☰` → **Settings** to customize UI/body fonts and sizes, swit
 ## 🙏 Development &amp; License
 
 - Architecture, tests, dictionary builders, and packaging: [`DEVELOPMENT.md`](DEVELOPMENT.md).
-- Plugin code: **GNU GPLv3** ([`LICENSE`](LICENSE)) · OpenCC data: Apache 2.0 · Optional MOE dictionaries: **CC BY-ND 3.0 TW** ([`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)).
+- Plugin code: **GNU AGPLv3** ([`LICENSE`](LICENSE)) · OpenCC data: Apache 2.0 · Optional MOE dictionaries: **CC BY-ND 3.0 TW** ([`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)).

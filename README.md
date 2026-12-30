@@ -10,7 +10,7 @@
 
 [![Release](https://img.shields.io/github/v/release/aminztw/pocketdictionary.koplugin?label=Release&style=flat-square&color=2f363d)](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Kindle%20%7C%20Kobo%20%7C%20Android-586069?style=flat-square)](#快速安裝)
-[![License](https://img.shields.io/badge/License-GPL--3.0-586069?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-586069?style=flat-square)](LICENSE)
 
 [⬇️ 下載最新版](https://github.com/aminztw/pocketdictionary.koplugin/releases/latest/download/pocketdictionary.koplugin.zip) · [🚀 快速安裝](#快速安裝) · [📱 原生閱讀器字典](#原生閱讀器) · [⚙️ 設定與自訂](#設定) · [❓ 常見問題](#常見問題) · [🛠️ 開發說明](DEVELOPMENT.md) · [🌐 English](README.en.md)
 
@@ -132,4 +132,4 @@ BOOX／HyRead 原生系統直接支援 StarDict，Kobo 則使用開放的 DictHT
 ## 🙏 致謝與授權
 
 - 架構、測試、字典建置與打包流程見 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
-- 外掛採 **GNU GPLv3**（[`LICENSE`](LICENSE)）；轉換資料採 OpenCC 1.1.9（Apache 2.0）；教育部辭典採 **CC BY-ND 3.0 TW**，詳見 [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)。
+- 外掛採 **GNU AGPLv3**（[`LICENSE`](LICENSE)）；轉換資料採 OpenCC 1.1.9（Apache 2.0）；教育部辭典採 **CC BY-ND 3.0 TW**，詳見 [`DICTIONARY_CREDITS.md`](DICTIONARY_CREDITS.md)。

@@ -100,7 +100,7 @@ and high-contrast e-ink muted text `COLOR_TEXT_MUTED`):
 Detailed metadata and built-in copy/remove/delete actions belong in the
 per-dictionary details dialog. Data and license information belongs in the
 read-only “Data and license” page opened from More and must remain separate
-from the GPL software-license block.
+from the AGPL software-license block.
 
 ## MOE dictionary data
 
@@ -113,7 +113,7 @@ The current full-data package contains:
 | Concised | `2014_20260929` | 44,445 |
 | Idioms | `2020_20260929` | 5,489 |
 
-These are data aggregates, not GPL source:
+These are data aggregates, not AGPL source:
 
 - license: CC BY-ND 3.0 TW
 - preserve every XLSX field value and every source record
@@ -179,7 +179,7 @@ into it.
 
 - Do not rename `zhdict` technical identifiers without a migration.
 - Do not change CC BY-ND dictionary entries, drop rows, or merge aliases.
-- Do not move dictionary data under the GPL code license.
+- Do not move dictionary data under the AGPL code license.
 - Do not bypass `sdcv --` before query words.
 - Do not delete outside a scanned dictionary root.
 - Do not claim a download completed just because KOReader scheduled it.
