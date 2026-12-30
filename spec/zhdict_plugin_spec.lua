@@ -4449,6 +4449,58 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
         package.loaded["ffi/blitbuffer"].colorFromString = prev_cfs
         package.loaded["device"].screen.isColorEnabled = prev_ice
     end)
+
+    it("paginates Settings cards cleanly when vertical height is constrained and omits pager when tall", function()
+        local prev_ice = package.loaded["device"].screen.isColorEnabled
+        package.loaded["device"].screen.isColorEnabled = function()
+            return true
+        end
+
+        local UI = dofile(root_dir .. "/zhdict_ui.lua")
+        local opts = { font_size = "medium", ui_lang = "auto", direction = "both", variants = true, erhua = false }
+        local win = UI:new{
+            get_options = function()
+                return opts
+            end,
+            set_option = function(k, v)
+                opts[k] = v
+            end,
+            toggle_option = function(k)
+                opts[k] = not opts[k]
+            end,
+            isCreVerticalSupported = function()
+                return true
+            end,
+            rebuildUI = function(self)
+                self:buildSettingsBody(1000, self._test_body_h or 400)
+            end,
+        }
+
+        -- Tall screen: all 4 appearance cards fit on 1 page without pager.
+        win._test_body_h = 2000
+        win:openSettingsMenu("appearance")
+        assert.are.equal(1, win.last_settings_state.total_pages)
+        assert.are.equal(4, win.last_settings_state.visible_card_count)
+        assert.is_nil(win.last_settings_state.next_page_callback)
+
+        -- Constrained screen: appearance tab paginates and next/prev switch pages cleanly.
+        win._test_body_h = 260
+        win:buildSettingsBody(1000, 260)
+        assert.is_true(win.last_settings_state.total_pages > 1)
+        assert.is_true(win.last_settings_state.visible_card_count < 4)
+        assert.are.equal(1, win.last_settings_state.page)
+        assert(type(win.last_settings_state.next_page_callback) == "function")
+        win.last_settings_state.next_page_callback()
+        assert.are.equal(2, win.last_settings_state.page)
+
+        -- Switching to Chinese tab resets page back to 1 and paginates all 4 cards (incl. MOE layout).
+        win.last_settings_state.tabs.chinese.callback()
+        assert.are.equal("chinese", win.last_settings_state.tab)
+        assert.are.equal(1, win.last_settings_state.page)
+        assert.is_true(win.last_settings_state.total_pages > 1)
+
+        package.loaded["device"].screen.isColorEnabled = prev_ice
+    end)
 end)
 
 if standalone then

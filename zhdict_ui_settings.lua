@@ -1,13 +1,16 @@
 -- Settings, guide, license, language picker, and OTA updater UI attached to ZhDictWindow.
 return function(ZhDictWindow, ctx)
     local Blitbuffer = ctx.Blitbuffer
+    local BottomContainer = ctx.BottomContainer
     local ButtonDialog = ctx.ButtonDialog
+    local CenterContainer = ctx.CenterContainer
     local Font = ctx.Font
     local FrameContainer = ctx.FrameContainer
     local Geom = ctx.Geom
     local HorizontalGroup = ctx.HorizontalGroup
     local HorizontalSpan = ctx.HorizontalSpan
     local IconWidget = ctx.IconWidget
+    local OverlapGroup = ctx.OverlapGroup
     local TextBoxWidget = ctx.TextBoxWidget
     local TextWidget = ctx.TextWidget
     local UIManager = ctx.UIManager
@@ -16,6 +19,7 @@ return function(ZhDictWindow, ctx)
     local Downloader = ctx.Downloader
     local Screen = ctx.Screen
     local isColorDevice = ctx.isColorDevice
+    local widgetHeight = ctx.widgetHeight
     local COLOR_TEXT_MUTED = ctx.COLOR_TEXT_MUTED
     local DIRECTION_ORDER = ctx.DIRECTION_ORDER
     local DISPLAY_SCRIPT_ORDER = ctx.DISPLAY_SCRIPT_ORDER
@@ -173,6 +177,208 @@ function ZhDictWindow:openLanguagePicker()
     UIManager:show(picker)
 end
 
+    local function paginateCards(cards, avail_h, gap, fallback_h)
+        if #cards == 0 then
+            return { {} }
+        end
+        local heights = {}
+        local total_h = 0
+        for i = 1, #cards do
+            local h = widgetHeight(cards[i], fallback_h)
+            heights[i] = h
+            total_h = total_h + h + ((i > 1) and gap or 0)
+        end
+        if total_h <= avail_h then
+            return { cards }
+        end
+        local pages = {}
+        local cur_page = {}
+        local used = 0
+        for i = 1, #cards do
+            local h = heights[i]
+            local needed = (#cur_page > 0) and (gap + h) or h
+            if #cur_page > 0 and (used + needed) > avail_h then
+                pages[#pages + 1] = cur_page
+                cur_page = { cards[i] }
+                used = h
+            else
+                cur_page[#cur_page + 1] = cards[i]
+                used = used + needed
+            end
+        end
+        if #cur_page > 0 then
+            pages[#pages + 1] = cur_page
+        end
+        return pages
+    end
+
+    local function buildInlinePager(self, width, page, total_pages, sizes, ui_face_name, theme, on_prev, on_next)
+        local gap = Screen:scaleBySize(10)
+        local side_w = math.min(Screen:scaleBySize(124), math.floor(width * 0.34))
+        local mid_w = math.max(Screen:scaleBySize(56), width - side_w * 2 - gap * 2)
+        local prev_enabled = page > 1
+        local next_enabled = page < total_pages
+        local pager_h = Screen:scaleBySize(38)
+        local row = HorizontalGroup:new{
+            align = "center",
+            self:buildChoicePill(
+                self:t("Prev page"),
+                {
+                    width = side_w,
+                    bordersize = 1, -- unscaled_size_check: ignore
+                    color = prev_enabled and theme.border_dark or Blitbuffer.COLOR_LIGHT_GRAY,
+                    background = Blitbuffer.COLOR_WHITE,
+                    bold = prev_enabled,
+                    padding_v = 4,
+                    enabled = prev_enabled,
+                },
+                sizes,
+                ui_face_name,
+                prev_enabled and on_prev or nil
+            ),
+            HorizontalSpan:new{ width = gap },
+            CenterContainer:new{
+                dimen = Geom:new{ w = mid_w, h = pager_h },
+                TextWidget:new{
+                    text = string.format("%d / %d", page, total_pages),
+                    face = self:getUiFace(math.max(14, sizes.banner_px)),
+                    bold = true,
+                    fgcolor = Blitbuffer.COLOR_BLACK,
+                },
+            },
+            HorizontalSpan:new{ width = gap },
+            self:buildChoicePill(
+                self:t("Next page"),
+                {
+                    width = side_w,
+                    bordersize = 1, -- unscaled_size_check: ignore
+                    color = next_enabled and theme.border_dark or Blitbuffer.COLOR_LIGHT_GRAY,
+                    background = Blitbuffer.COLOR_WHITE,
+                    bold = next_enabled,
+                    padding_v = 4,
+                    enabled = next_enabled,
+                },
+                sizes,
+                ui_face_name,
+                next_enabled and on_next or nil
+            ),
+        }
+        return FrameContainer:new{
+            width = width,
+            bordersize = 0,
+            padding_top = Screen:scaleBySize(4),
+            padding_bottom = Screen:scaleBySize(4),
+            padding_left = 0,
+            padding_right = 0,
+            margin = 0,
+            background = Blitbuffer.COLOR_WHITE,
+            row,
+        }
+    end
+
+    local function wrapPaginatedBody(self, content_w, outer_pad, inner_w, body_h, top_items, cards, cur_page, opts)
+        local card_gap = Screen:scaleBySize(opts.card_gap or 6)
+        local top_h = widgetHeight(VerticalGroup:new(top_items), Screen:scaleBySize(64))
+        local raw_avail = math.max(Screen:scaleBySize(80), body_h - top_h - Screen:scaleBySize(4))
+        local total_h = 0
+        for i = 1, #cards do
+            total_h = total_h + widgetHeight(cards[i], Screen:scaleBySize(120)) + ((i > 1) and card_gap or 0)
+        end
+
+        local pages
+        local needs_pager = (total_h > raw_avail)
+        if needs_pager then
+            local pager_reserve = Screen:scaleBySize(48)
+            local card_avail = math.max(Screen:scaleBySize(80), body_h - top_h - pager_reserve)
+            pages = paginateCards(cards, card_avail, card_gap, Screen:scaleBySize(120))
+            if #pages <= 1 then
+                needs_pager = false
+            end
+        else
+            pages = { cards }
+        end
+
+        local total_pages = #pages
+        local page = math.max(1, math.min(total_pages, tonumber(cur_page) or 1))
+        local visible = pages[page] or {}
+
+        local col_items = { align = "left" }
+        for i = 1, #top_items do
+            col_items[#col_items + 1] = top_items[i]
+        end
+        for i = 1, #visible do
+            if i > 1 then
+                col_items[#col_items + 1] = VerticalSpan:new{ width = card_gap }
+            end
+            col_items[#col_items + 1] = visible[i]
+        end
+
+        local main_col = FrameContainer:new{
+            width = content_w,
+            height = body_h,
+            bordersize = 0,
+            padding_top = 0,
+            padding_bottom = 0,
+            padding_left = outer_pad,
+            padding_right = outer_pad,
+            margin = 0,
+            background = Blitbuffer.COLOR_WHITE,
+            VerticalGroup:new(col_items),
+        }
+
+        local prev_cb, next_cb
+        local container = main_col
+        if needs_pager and total_pages > 1 then
+            prev_cb = function()
+                if page > 1 then
+                    opts.on_page(page - 1)
+                end
+            end
+            next_cb = function()
+                if page < total_pages then
+                    opts.on_page(page + 1)
+                end
+            end
+            local pager = buildInlinePager(
+                self,
+                inner_w,
+                page,
+                total_pages,
+                opts.sizes,
+                opts.ui_face_name,
+                opts.theme,
+                prev_cb,
+                next_cb
+            )
+            container = OverlapGroup:new{
+                dimen = Geom:new{ w = content_w, h = body_h },
+                main_col,
+                BottomContainer:new{
+                    dimen = Geom:new{ w = content_w, h = body_h },
+                    FrameContainer:new{
+                        width = content_w,
+                        bordersize = 0,
+                        padding_top = 0,
+                        padding_bottom = 0,
+                        padding_left = outer_pad,
+                        padding_right = outer_pad,
+                        margin = 0,
+                        background = Blitbuffer.COLOR_WHITE,
+                        pager,
+                    },
+                },
+            }
+        end
+
+        return container, {
+            page = page,
+            total_pages = total_pages,
+            visible_card_count = #visible,
+            prev_page_callback = prev_cb,
+            next_page_callback = next_cb,
+        }
+    end
+
 function ZhDictWindow:openSettingsMenu(tab)
     self:closeInlineKeyboard()
     if self.view_mode ~= "settings" then
@@ -183,8 +389,12 @@ function ZhDictWindow:openSettingsMenu(tab)
         else
             self.settings_return_view = "home"
         end
+        self.settings_page = 1
     end
     if tab == "appearance" or tab == "chinese" then
+        if self.settings_tab ~= tab then
+            self.settings_page = 1
+        end
         self.settings_tab = tab
     elseif self.view_mode ~= "settings" then
         self.settings_tab = "appearance"
@@ -222,10 +432,12 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
 
     local switch_appearance = function()
         self.settings_tab = "appearance"
+        self.settings_page = 1
         self:rebuildUI()
     end
     local switch_chinese = function()
         self.settings_tab = "chinese"
+        self.settings_page = 1
         self:rebuildUI()
     end
 
@@ -247,12 +459,13 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
     state.tabs.chinese = tab_specs[2]
 
     local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
-    local items = {
+    local top_items = {
         align = "left",
-        VerticalSpan:new{ width = Screen:scaleBySize(8) },
+        VerticalSpan:new{ width = Screen:scaleBySize(6) },
         seg_bar,
-        VerticalSpan:new{ width = Screen:scaleBySize(10) },
+        VerticalSpan:new{ width = Screen:scaleBySize(8) },
     }
+    local cards = {}
 
     local function applyOption(fn)
         fn()
@@ -278,7 +491,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     color = theme.active_border,
                     background = theme.active_bg,
                     bold = true,
-                    padding_v = 5,
+                    padding_v = 4,
                     enabled = sp.enabled,
                 } or {
                     width = w,
@@ -286,7 +499,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     color = theme.border,
                     background = Blitbuffer.COLOR_WHITE,
                     bold = false,
-                    padding_v = 5,
+                    padding_v = 4,
                     enabled = sp.enabled,
                 },
                 sizes,
@@ -336,7 +549,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         for k, v in pairs(pill_opts or {}) do merged_pill[k] = v end
         merged_pill.width = pill_w
         if merged_pill.padding_v == nil then
-            merged_pill.padding_v = 5
+            merged_pill.padding_v = 4
         end
         local pill = self:buildChoicePill(pill_label, merged_pill, sizes, ui_face_name, cb)
         return HorizontalGroup:new{
@@ -429,11 +642,11 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 fgcolor = Blitbuffer.COLOR_BLACK,
                 max_width = card_inner_w,
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(7) },
+            VerticalSpan:new{ width = Screen:scaleBySize(5) },
             buildPillRow(preset_specs, 8),
-            VerticalSpan:new{ width = Screen:scaleBySize(7) },
+            VerticalSpan:new{ width = Screen:scaleBySize(5) },
             stepper_row,
-            VerticalSpan:new{ width = Screen:scaleBySize(4) },
+            VerticalSpan:new{ width = Screen:scaleBySize(3) },
             TextWidget:new{
                 text = self:t("Tap the size to reset to preset"),
                 face = self:getUiFace(math.max(12, sizes.banner_px - 3)),
@@ -441,16 +654,15 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 max_width = card_inner_w,
             },
         }
-        items[#items + 1] = makeCard(size_card_body, inner_w, {
+        cards[#cards + 1] = makeCard(size_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 9,
-            padding_bottom = 9,
+            padding_top = 7,
+            padding_bottom = 7,
             padding_left = 14,
             padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
         local ui_font_cb = function()
             self:openFontPicker("ui_font", 1)
@@ -519,7 +731,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
         local font_nodes = {
             align = "left",
             fonts_header,
-            VerticalSpan:new{ width = Screen:scaleBySize(7) },
+            VerticalSpan:new{ width = Screen:scaleBySize(5) },
             buildActionRow(
                 self:t("UI font"),
                 self:fontShortLabel("ui_font"),
@@ -527,9 +739,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 { bordersize = 1, color = Blitbuffer.COLOR_DARK_GRAY }, -- unscaled_size_check: ignore
                 ui_font_cb
             ),
-            VerticalSpan:new{ width = Screen:scaleBySize(6) },
+            VerticalSpan:new{ width = Screen:scaleBySize(5) },
             makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1),
-            VerticalSpan:new{ width = Screen:scaleBySize(6) },
+            VerticalSpan:new{ width = Screen:scaleBySize(5) },
             buildActionRow(
                 self:t("Body font"),
                 self:fontShortLabel("body_font"),
@@ -538,16 +750,15 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 body_font_cb
             ),
         }
-        items[#items + 1] = makeCard(VerticalGroup:new(font_nodes), inner_w, {
+        cards[#cards + 1] = makeCard(VerticalGroup:new(font_nodes), inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 9,
-            padding_bottom = 9,
+            padding_top = 7,
+            padding_bottom = 7,
             padding_left = 14,
             padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
         local lang_cb = function()
             self:openLanguagePicker()
@@ -560,17 +771,16 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
             { bordersize = 1, color = theme.border_dark }, -- unscaled_size_check: ignore
             lang_cb
         )
-        items[#items + 1] = makeCard(lang_card_body, inner_w, {
+        cards[#cards + 1] = makeCard(lang_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = theme.border,
-            padding_top = 9,
-            padding_bottom = 9,
+            padding_top = 7,
+            padding_bottom = 7,
             padding_left = 14,
             padding_right = 14,
         })
         if isColorDevice and isColorDevice() then
-            items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
             local cur_color = opts.color_ui or "auto"
             local color_specs = {
                 {
@@ -603,7 +813,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     fgcolor = Blitbuffer.COLOR_BLACK,
                     max_width = card_inner_w,
                 },
-                VerticalSpan:new{ width = Screen:scaleBySize(3) },
+                VerticalSpan:new{ width = Screen:scaleBySize(2) },
                 TextBoxWidget:new{
                     text = self:t("Soft accents on color e-ink; B&W devices always stay high-contrast"),
                     face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
@@ -611,27 +821,27 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                     width = card_inner_w,
                     alignment = "left",
                 },
-                VerticalSpan:new{ width = Screen:scaleBySize(8) },
+                VerticalSpan:new{ width = Screen:scaleBySize(6) },
                 buildPillRow(color_specs, 8),
             }
-            items[#items + 1] = makeCard(color_card_body, inner_w, {
+            cards[#cards + 1] = makeCard(color_card_body, inner_w, {
                 radius = 12, -- unscaled_size_check: ignore
                 bordersize = 1, -- unscaled_size_check: ignore
                 color = theme.border,
-                padding_top = 9,
-                padding_bottom = 9,
+                padding_top = 7,
+                padding_bottom = 7,
                 padding_left = 14,
                 padding_right = 14,
             })
         end
     else
-        items[#items + 1] = TextWidget:new{
+        top_items[#top_items + 1] = TextWidget:new{
             text = self:t("Chinese-only options; other languages are unchanged"),
             face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
             fgcolor = COLOR_TEXT_MUTED,
             max_width = inner_w,
         }
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        top_items[#top_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
 
         local dir_labels = {
             both = self:t("Dir: Both"),
@@ -671,19 +881,18 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 width = card_inner_w,
                 alignment = "left",
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             buildPillRow(dir_specs, 8),
         }
-        items[#items + 1] = makeCard(dir_card_body, inner_w, {
+        cards[#cards + 1] = makeCard(dir_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 8,
+            padding_bottom = 8,
+            padding_left = 14,
+            padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
 
         local variants_cb = function()
             applyOption(function()
@@ -714,7 +923,7 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 fgcolor = Blitbuffer.COLOR_BLACK,
                 max_width = card_inner_w,
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             buildActionRow(
                 self:t("Taiwan & variant characters"),
                 nil,
@@ -722,9 +931,9 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 togglePillOpts(opts.variants),
                 variants_cb
             ),
-            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1),
-            VerticalSpan:new{ width = Screen:scaleBySize(8) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             buildActionRow(
                 self:t("Strip trailing erhua (兒/儿)"),
                 nil,
@@ -733,16 +942,15 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 erhua_cb
             ),
         }
-        items[#items + 1] = makeCard(tol_card_body, inner_w, {
+        cards[#cards + 1] = makeCard(tol_card_body, inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 8,
+            padding_bottom = 8,
+            padding_left = 14,
+            padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
 
         local script_labels = {
             raw = self:t("Script: Raw"),
@@ -783,9 +991,18 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 width = card_inner_w,
                 alignment = "left",
             },
-            VerticalSpan:new{ width = Screen:scaleBySize(10) },
+            VerticalSpan:new{ width = Screen:scaleBySize(6) },
             buildPillRow(script_specs, 8),
         }
+        cards[#cards + 1] = makeCard(VerticalGroup:new(script_card_items), inner_w, {
+            radius = 12, -- unscaled_size_check: ignore
+            bordersize = 1, -- unscaled_size_check: ignore
+            color = Blitbuffer.COLOR_GRAY,
+            padding_top = 8,
+            padding_bottom = 8,
+            padding_left = 14,
+            padding_right = 14,
+        })
         if self:isCreVerticalSupported() then
             local cur_layout = (opts.moe_layout == "vertical") and "vertical" or "horizontal"
             local layout_order = { "horizontal", "vertical" }
@@ -809,53 +1026,67 @@ function ZhDictWindow:buildSettingsBody(content_w, body_h)
                 }
             end
             state.moe_layout_buttons = layout_specs
-            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
-            script_card_items[#script_card_items + 1] = makeSeparator(card_inner_w, Blitbuffer.COLOR_LIGHT_GRAY, 1)
-            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
-            script_card_items[#script_card_items + 1] = TextWidget:new{
-                text = self:t("MOE dictionary layout"),
-                face = self:getUiFace(sizes.ui_px),
-                bold = true,
-                fgcolor = Blitbuffer.COLOR_BLACK,
-                max_width = card_inner_w,
+            local layout_card_body = VerticalGroup:new{
+                align = "left",
+                TextWidget:new{
+                    text = self:t("MOE dictionary layout"),
+                    face = self:getUiFace(sizes.ui_px),
+                    bold = true,
+                    fgcolor = Blitbuffer.COLOR_BLACK,
+                    max_width = card_inner_w,
+                },
+                VerticalSpan:new{ width = Screen:scaleBySize(3) },
+                TextBoxWidget:new{
+                    text = self:t("Applies to the 4 MOE Chinese dictionaries"),
+                    face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                    fgcolor = COLOR_TEXT_MUTED,
+                    width = card_inner_w,
+                    alignment = "left",
+                },
+                VerticalSpan:new{ width = Screen:scaleBySize(6) },
+                buildPillRow(layout_specs, 8),
             }
-            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
-            script_card_items[#script_card_items + 1] = TextBoxWidget:new{
-                text = self:t("Applies to the 4 MOE Chinese dictionaries"),
-                face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
-                fgcolor = COLOR_TEXT_MUTED,
-                width = card_inner_w,
-                alignment = "left",
-            }
-            script_card_items[#script_card_items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
-            script_card_items[#script_card_items + 1] = buildPillRow(layout_specs, 8)
+            cards[#cards + 1] = makeCard(layout_card_body, inner_w, {
+                radius = 12, -- unscaled_size_check: ignore
+                bordersize = 1, -- unscaled_size_check: ignore
+                color = Blitbuffer.COLOR_GRAY,
+                padding_top = 8,
+                padding_bottom = 8,
+                padding_left = 14,
+                padding_right = 14,
+            })
         end
-        local script_card_body = VerticalGroup:new(script_card_items)
-        items[#items + 1] = makeCard(script_card_body, inner_w, {
-            radius = 12, -- unscaled_size_check: ignore
-            bordersize = 1, -- unscaled_size_check: ignore
-            color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
-        })
     end
 
+    local body_widget, page_meta = wrapPaginatedBody(
+        self,
+        content_w,
+        outer_pad,
+        inner_w,
+        body_h,
+        top_items,
+        cards,
+        self.settings_page,
+        {
+            card_gap = 6,
+            sizes = sizes,
+            ui_face_name = ui_face_name,
+            theme = theme,
+            on_page = function(target_page)
+                self.settings_page = target_page
+                self:rebuildUI()
+            end,
+        }
+    )
+    self.settings_page = page_meta.page
+    state.page = page_meta.page
+    state.total_pages = page_meta.total_pages
+    state.visible_card_count = page_meta.visible_card_count
+    state.prev_page_callback = page_meta.prev_page_callback
+    state.next_page_callback = page_meta.next_page_callback
     self.last_settings_state = state
 
-    return FrameContainer:new{
-        width = content_w,
-        height = body_h,
-        bordersize = 0,
-        padding_top = 0,
-        padding_bottom = 0,
-        padding_left = outer_pad,
-        padding_right = outer_pad,
-        margin = 0,
-        background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new(items),
-    }
+    return body_widget
 end
 
 function ZhDictWindow:buildGuideBody(content_w, body_h)
@@ -878,6 +1109,7 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
             active = (active_tab == "start"),
             callback = function()
                 self.guide_tab = "start"
+                self.guide_page = 1
                 self:rebuildUI()
             end,
         },
@@ -887,6 +1119,7 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
             active = (active_tab == "tips"),
             callback = function()
                 self.guide_tab = "tips"
+                self.guide_page = 1
                 self:rebuildUI()
             end,
         },
@@ -896,18 +1129,20 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
             active = (active_tab == "dicts"),
             callback = function()
                 self.guide_tab = "dicts"
+                self.guide_page = 1
                 self:rebuildUI()
             end,
         },
     }
 
     local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
-    local items = {
+    local top_items = {
         align = "left",
-        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        VerticalSpan:new{ width = Screen:scaleBySize(10) },
         seg_bar,
-        VerticalSpan:new{ width = Screen:scaleBySize(14) },
+        VerticalSpan:new{ width = Screen:scaleBySize(10) },
     }
+    local guide_cards = {}
 
     local card_defs
     if active_tab == "start" then
@@ -987,16 +1222,15 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
                 def.action_callback
             )
         end
-        items[#items + 1] = makeCard(VerticalGroup:new(nodes), inner_w, {
+        guide_cards[#guide_cards + 1] = makeCard(VerticalGroup:new(nodes), inner_w, {
             radius = 12, -- unscaled_size_check: ignore
             bordersize = 1, -- unscaled_size_check: ignore
             color = Blitbuffer.COLOR_GRAY,
-            padding_top = 12,
-            padding_bottom = 12,
-            padding_left = 16,
-            padding_right = 16,
+            padding_top = 10,
+            padding_bottom = 10,
+            padding_left = 14,
+            padding_right = 14,
         })
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
         state.cards[i] = {
             title = def.title,
             body = def.body,
@@ -1004,20 +1238,33 @@ function ZhDictWindow:buildGuideBody(content_w, body_h)
         }
     end
 
+    local body_widget, page_meta = wrapPaginatedBody(
+        self,
+        content_w,
+        outer_pad,
+        inner_w,
+        body_h,
+        top_items,
+        guide_cards,
+        self.guide_page,
+        {
+            card_gap = 8,
+            sizes = sizes,
+            ui_face_name = ui_face_name,
+            theme = self:getTheme(),
+            on_page = function(target_page)
+                self.guide_page = target_page
+                self:rebuildUI()
+            end,
+        }
+    )
+    self.guide_page = page_meta.page
+    state.page = page_meta.page
+    state.total_pages = page_meta.total_pages
+    state.visible_card_count = page_meta.visible_card_count
     self.last_guide_state = state
 
-    return FrameContainer:new{
-        width = content_w,
-        height = body_h,
-        bordersize = 0,
-        padding_top = 0,
-        padding_bottom = 0,
-        padding_left = outer_pad,
-        padding_right = outer_pad,
-        margin = 0,
-        background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new(items),
-    }
+    return body_widget
 end
 
 function ZhDictWindow:startPluginUpdateInstall(manifest)
