@@ -14,9 +14,11 @@ Download official Taiwanese MOE and multilingual StarDict dictionaries over Wi-F
 
 ---
 
-| <img src="docs/images/kindle-pocket-dictionary-en.png" width="260" alt="Pocket Dictionary English home screen" /> | <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="260" alt="Pocket Dictionary English lookup result" /> |
+| <img src="docs/images/kindle-pocket-dictionary-en.png" width="240" alt="Pocket Dictionary English home screen" /> | <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="240" alt="Pocket Dictionary English lookup result" /> |
 | :---: | :---: |
 | **Search Home**<br />Dictionary switcher, history, and favorites | **Lookup Result**<br />Full-screen result view for “library” |
+| <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="MOE dictionary vertical mode screenshot" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="Manage dictionaries Chinese MOE tab screenshot" /> |
+| **MOE Vertical Mode (KOReader TW)**<br />Right-side Bopomofo tones &amp; RTL paging | **In-App MOE Downloads**<br />One-tap install over Wi-Fi for offline use |
 
 <a id="features"></a>
 ## ⭐ Key Features

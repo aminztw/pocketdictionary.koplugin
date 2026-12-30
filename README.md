@@ -14,9 +14,11 @@
 
 ---
 
-| <img src="docs/images/kindle-pocket-dictionary.png" width="260" alt="Pocket Dictionary 實際首頁截圖" /> | <img src="docs/images/kindle-pocket-dictionary-result.png" width="260" alt="Pocket Dictionary 實際查詢結果截圖" /> |
+| <img src="docs/images/kindle-pocket-dictionary.png" width="240" alt="Pocket Dictionary 實際首頁截圖" /> | <img src="docs/images/kindle-pocket-dictionary-result.png" width="240" alt="Pocket Dictionary 實際查詢結果截圖" /> |
 | :---: | :---: |
 | **搜尋首頁**<br />字型與版面依設備自動調整 | **查詢結果頁**<br />查詢「圖書館」釋義與交叉引用 |
+| <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="教育部辭典直排模式實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="管理字典與中文辭典下載頁實機截圖" /> |
+| **教育部辭典直排模式**<br />注音聲調靠右、由右至左翻頁 | **一鍵下載官方辭典**<br />連 Wi-Fi 裝好離線查，可同步原生系統 |
 
 <a id="核心特色"></a>
 ## ⭐ 核心特色
