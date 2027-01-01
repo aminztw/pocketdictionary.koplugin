@@ -901,6 +901,9 @@ function ZhDictWindow:openOfficialDownloads(opts)
     self.view_mode = "dict_mgr"
     self.dict_mgr_tab = "official"
     self.dict_mgr_fetch_err = nil
+    if opts.force_refresh or not self.dict_mgr_official_page then
+        self.dict_mgr_official_page = 1
+    end
 
     local cached = self.dict_mgr.getCachedOfficialManifest and self.dict_mgr:getCachedOfficialManifest() or nil
     if cached and not opts.force_refresh then
@@ -1788,6 +1791,17 @@ function ZhDictWindow:dictManagerInstalledPerPage()
     return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
+function ZhDictWindow:dictManagerOfficialPerPage()
+    local sizes = self:getFontSizes()
+    local screen_h = Screen:getHeight()
+    local has_kobo_line = (self:getNativePlatform() == "kobo")
+    local chrome_h = Screen:scaleBySize(has_kobo_line and 254 or 224)
+    local summary_px = math.max(14, sizes.banner_px - 1)
+    local meta_px = math.max(13, sizes.banner_px - 2)
+    local slot_h = Screen:scaleBySize(sizes.ui_px + summary_px + meta_px + 54)
+    return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
+end
+
 function ZhDictWindow:dictManagerCuratedPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
@@ -1826,6 +1840,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
         installed_page = self.dict_mgr_page,
         installed_total_pages = 1,
         official_cards = {},
+        official_page = self.dict_mgr_official_page or 1,
+        official_total_pages = 1,
         curated_cards = {},
         curated_filters = {},
         curated_category = self.dict_mgr_curated_cat,
@@ -2210,13 +2226,55 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             end
         end
     elseif active_tab == "official" then
-        items[#items + 1] = TextBoxWidget:new{
-            text = self:t("Free MOE dictionaries · works offline after download"),
-            face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
-            fgcolor = COLOR_TEXT_MUTED,
-            width = inner_w,
-            alignment = "left",
-        }
+        local manifest = self.dict_mgr and self.dict_mgr.getCachedOfficialManifest
+            and self.dict_mgr:getCachedOfficialManifest() or nil
+        local official_total_items = (manifest and type(manifest.dictionaries) == "table")
+            and #manifest.dictionaries or 0
+        local official_per_page = self:dictManagerOfficialPerPage()
+        local official_total_pages = math.max(1, math.ceil(official_total_items / official_per_page))
+        local official_cur_page = self.dict_mgr_official_page or 1
+        if official_cur_page > official_total_pages then official_cur_page = official_total_pages end
+        if official_cur_page < 1 then official_cur_page = 1 end
+        self.dict_mgr_official_page = official_cur_page
+        state_snapshot.official_page = official_cur_page
+        state_snapshot.official_total_pages = official_total_pages
+
+        local subtitle_text = self:t("Free MOE dictionaries · works offline after download")
+        if official_total_pages > 1 then
+            local check_w = math.min(Screen:scaleBySize(124), math.floor(inner_w * 0.34))
+            local sub_gap = Screen:scaleBySize(8)
+            local sub_w = math.max(80, inner_w - check_w - sub_gap)
+            local check_cb = function()
+                self:openOfficialDownloads({ force_refresh = true })
+            end
+            state_snapshot.check_updates_callback = check_cb
+            items[#items + 1] = HorizontalGroup:new{
+                align = "center",
+                TextBoxWidget:new{
+                    text = subtitle_text,
+                    face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                    fgcolor = COLOR_TEXT_MUTED,
+                    width = sub_w,
+                    alignment = "left",
+                },
+                HorizontalSpan:new{ width = sub_gap },
+                buildPillButton("↻ " .. self:t("Check for updates"), {
+                    width = check_w,
+                    bordersize = 1, -- unscaled_size_check: ignore
+                    color = theme.border,
+                    background = Blitbuffer.COLOR_WHITE,
+                    bold = false,
+                }, check_cb),
+            }
+        else
+            items[#items + 1] = TextBoxWidget:new{
+                text = subtitle_text,
+                face = self:getUiFace(math.max(14, sizes.banner_px - 2)),
+                fgcolor = COLOR_TEXT_MUTED,
+                width = inner_w,
+                alignment = "left",
+            }
+        end
         local kobo_status = (self:getNativePlatform() == "kobo") and self:getKoboNativeStatus() or nil
         if kobo_status then
             local kobo_line
@@ -2244,9 +2302,6 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             }
         end
         items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
-
-        local manifest = self.dict_mgr and self.dict_mgr.getCachedOfficialManifest
-            and self.dict_mgr:getCachedOfficialManifest() or nil
 
         if not manifest then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
@@ -2309,6 +2364,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local locale = self:getActiveLocaleKey()
             local scanned = self:getScannedDicts()
             local reconciled = self.dict_mgr:reconcileOfficialManifest(manifest, scanned)
+            local start_idx = (official_cur_page - 1) * official_per_page + 1
+            local end_idx = math.min(#reconciled, start_idx + official_per_page - 1)
 
             local card_pad_h = Screen:scaleBySize(14)
             local card_inner_w = math.max(140, inner_w - card_pad_h * 2 - Screen:scaleBySize(2))
@@ -2316,7 +2373,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local gap_w = Screen:scaleBySize(10)
             local left_w = math.max(80, card_inner_w - pill_w - gap_w)
 
-            for i = 1, #reconciled do
+            for i = start_idx, end_idx do
                 local item = reconciled[i]
                 local title = self.dict_mgr.localizedManifestField(item.title_i18n, locale, item.bookname)
                 local summary = self.dict_mgr.localizedManifestField(item.summary_i18n, locale, "")

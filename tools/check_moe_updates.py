@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 import json
 import os
@@ -21,7 +23,10 @@ MOE_INDEX_URL = (
 USER_AGENT = "pocketdictionary.koplugin-moe-update-checker/1.0"
 ZIP_LINK_RE = re.compile(r"dict_(mini|concised|revised|idioms)_(\d{4}_\d{8})\.zip")
 ODT_LINK_RE = re.compile(r"(mini|concised|revised|idioms)dict_(\d+)\.odt")
-REQUIRED_DATASETS = ("revised", "concised", "idioms", "mini")
+DOWNLOAD_PAGE_RE = re.compile(r"dict_(mini|concised|revised|idioms)(?:dict)?_download\.html")
+HAKKA_UPDATED_RE = re.compile(r"更新日期：(\d{4})-(\d{2})-(\d{2})")
+MANDARIN_DATASETS = ("revised", "concised", "idioms", "mini")
+REQUIRED_DATASETS = MANDARIN_DATASETS
 
 DEFAULT_DATASETS_PATH = pathlib.Path(__file__).with_name("moe_datasets.json")
 DEFAULT_CREDITS_PATH = pathlib.Path(__file__).resolve().parents[1] / "DICTIONARY_CREDITS.md"
@@ -31,6 +36,8 @@ CREDITS_LABELS = {
     "mini": ("小字典", "Mini"),
     "concised": ("簡編本", "Concised"),
     "idioms": ("成語典", "Idioms"),
+    "taigi": ("臺灣台語常用詞辭典", "Taigi"),
+    "hakka": ("臺灣客語辭典", "Hakka"),
 }
 
 
@@ -67,32 +74,57 @@ def _version_sort_key(version: str) -> tuple[int, int]:
     return (int(date_str), int(year_str))
 
 
-def parse_moe_index(html_text: str, base_url: str = MOE_INDEX_URL) -> dict[str, dict[str, str]]:
+def parse_moe_index(
+    html_text: str,
+    base_url: str = MOE_INDEX_URL,
+    subpage_fetcher=None,
+) -> dict[str, dict[str, str]]:
     parser = _HrefParser()
     parser.feed(html_text)
     parser.close()
 
     zips: dict[str, tuple[tuple[int, int], str, str]] = {}
     odts: dict[str, tuple[tuple[int, int], str]] = {}
+    download_pages: dict[str, str] = {}
 
-    for href in parser.hrefs:
-        resolved = urllib.parse.urljoin(base_url, href)
+    def scan_hrefs(hrefs: list[str], page_url: str) -> None:
+        for href in hrefs:
+            resolved = urllib.parse.urljoin(page_url, href)
 
-        zip_match = ZIP_LINK_RE.search(href)
-        if zip_match:
-            dataset, version = zip_match.group(1), zip_match.group(2)
-            key = _version_sort_key(version)
-            if dataset not in zips or key > zips[dataset][0]:
-                zips[dataset] = (key, version, resolved)
+            zip_match = ZIP_LINK_RE.search(href)
+            if zip_match:
+                dataset, version = zip_match.group(1), zip_match.group(2)
+                key = _version_sort_key(version)
+                if dataset not in zips or key > zips[dataset][0]:
+                    zips[dataset] = (key, version, resolved)
 
-        odt_match = ODT_LINK_RE.search(href)
-        if odt_match:
-            dataset, num_str = odt_match.group(1), odt_match.group(2)
-            key = (len(num_str), int(num_str))
-            if dataset not in odts or key > odts[dataset][0]:
-                odts[dataset] = (key, resolved)
+            odt_match = ODT_LINK_RE.search(href)
+            if odt_match:
+                dataset, num_str = odt_match.group(1), odt_match.group(2)
+                key = (len(num_str), int(num_str))
+                if dataset not in odts or key > odts[dataset][0]:
+                    odts[dataset] = (key, resolved)
+
+            page_match = DOWNLOAD_PAGE_RE.search(href)
+            if page_match:
+                dataset = page_match.group(1)
+                download_pages.setdefault(dataset, resolved)
+
+    scan_hrefs(parser.hrefs, base_url)
 
     missing_zips = [d for d in REQUIRED_DATASETS if d not in zips]
+    if missing_zips and subpage_fetcher is not None:
+        for dataset in missing_zips:
+            sub_url = download_pages.get(dataset)
+            if not sub_url:
+                continue
+            sub_html = subpage_fetcher(sub_url)
+            sub_parser = _HrefParser()
+            sub_parser.feed(sub_html)
+            sub_parser.close()
+            scan_hrefs(sub_parser.hrefs, sub_url)
+        missing_zips = [d for d in REQUIRED_DATASETS if d not in zips]
+
     if missing_zips:
         raise ValueError(
             f"Could not parse ZIP links for MOE dataset(s): {', '.join(missing_zips)}"
@@ -117,6 +149,37 @@ def parse_moe_index(html_text: str, base_url: str = MOE_INDEX_URL) -> dict[str, 
     return parsed
 
 
+def parse_http_last_modified_date(header_val: str) -> str:
+    dt = parsedate_to_datetime(header_val.strip())
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc)
+    return dt.strftime("%Y%m%d")
+
+
+def fetch_taigi_version(url: str, timeout: int = 30, retries: int = 3) -> str:
+    last_exc: BaseException | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                header_val = response.headers.get("Last-Modified")
+                if not header_val:
+                    raise ValueError(f"Missing Last-Modified header for {url}")
+                return parse_http_last_modified_date(header_val)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(2**attempt)
+    raise RuntimeError(f"Failed to HEAD {url} after {retries + 1} attempts: {last_exc}")
+
+
+def parse_hakka_download_page(html_text: str) -> str:
+    dates = [f"{y}{m}{d}" for y, m, d in HAKKA_UPDATED_RE.findall(html_text)]
+    if not dates:
+        raise ValueError("Could not parse update date(s) from MOE Hakka resource download page")
+    return max(dates)
+
+
 def compare_datasets(
     current: dict[str, dict],
     upstream: dict[str, dict[str, str]],
@@ -125,12 +188,14 @@ def compare_datasets(
     any_changed = False
     ordered_keys = sorted(current, key=lambda key: (current[key].get("order", 99), key))
     for dataset in ordered_keys:
+        if dataset not in upstream:
+            continue
         cur = current[dataset]
         up = upstream[dataset]
         changed_fields = [
             field
             for field in ("version", "url", "zip_member", "usage_url")
-            if cur.get(field) != up.get(field)
+            if field in up and cur.get(field) != up.get(field)
         ]
         changed = bool(changed_fields)
         if changed:
@@ -141,9 +206,9 @@ def compare_datasets(
                 "current_version": str(cur.get("version", "")),
                 "upstream_version": str(up["version"]),
                 "current_url": str(cur.get("url", "")),
-                "upstream_url": str(up["url"]),
+                "upstream_url": str(up.get("url", cur.get("url", ""))),
                 "current_usage_url": str(cur.get("usage_url", "")),
-                "upstream_usage_url": str(up["usage_url"]),
+                "upstream_usage_url": str(up.get("usage_url", cur.get("usage_url", ""))),
                 "changed": "true" if changed else "false",
                 "changed_fields": ", ".join(changed_fields),
             }
@@ -174,8 +239,8 @@ def format_summary_markdown(any_changed: bool, rows: list[dict[str, str]]) -> st
     if changed_rows:
         lines.extend(["", "#### Changed URLs", ""])
         for row in changed_rows:
-            lines.append(f"- `{row['dataset']}` ZIP: {row['upstream_url']}")
-            if row["current_usage_url"] != row["upstream_usage_url"]:
+            lines.append(f"- `{row['dataset']}` source: {row['upstream_url']}")
+            if row["current_usage_url"] != row["upstream_usage_url"] and row["upstream_usage_url"]:
                 lines.append(f"- `{row['dataset']}` ODT: {row['upstream_usage_url']}")
     return "\n".join(lines) + "\n"
 
@@ -183,6 +248,8 @@ def format_summary_markdown(any_changed: bool, rows: list[dict[str, str]]) -> st
 def update_credits_markdown(credits_text: str, upstream: dict[str, dict[str, str]]) -> str:
     updated = credits_text
     for dataset, (zh_label, en_label) in CREDITS_LABELS.items():
+        if dataset not in upstream:
+            continue
         up = upstream[dataset]
         updated, count_ver = re.subn(
             rf"(-\s*\*\*{re.escape(zh_label)} data version\*\*:\s*`)([^`]+)(`)",
@@ -193,14 +260,21 @@ def update_credits_markdown(credits_text: str, upstream: dict[str, dict[str, str
             raise ValueError(
                 f"Expected 1 version line for {dataset} ({zh_label}) in DICTIONARY_CREDITS.md, found {count_ver}"
             )
-        updated, count_url = re.subn(
-            rf"(-\s*{re.escape(en_label)}:\s*<)([^>]+)(>)",
-            rf"\g<1>{up['url']}\g<3>",
-            updated,
-        )
-        if count_url != 1:
-            raise ValueError(
-                f"Expected 1 URL line for {dataset} ({en_label}) in DICTIONARY_CREDITS.md, found {count_url}"
+        if dataset in MANDARIN_DATASETS and "url" in up:
+            updated, count_url = re.subn(
+                rf"(-\s*{re.escape(en_label)}:\s*<)([^>]+)(>)",
+                rf"\g<1>{up['url']}\g<3>",
+                updated,
+            )
+            if count_url != 1:
+                raise ValueError(
+                    f"Expected 1 URL line for {dataset} ({en_label}) in DICTIONARY_CREDITS.md, found {count_url}"
+                )
+        elif "url" in up:
+            updated = re.sub(
+                rf"(-\s*{re.escape(en_label)}:\s*<)([^>]+)(>)",
+                rf"\g<1>{up['url']}\g<3>",
+                updated,
             )
     return updated
 
@@ -214,10 +288,9 @@ def apply_updates(
     for dataset, up in upstream.items():
         if dataset not in current:
             raise KeyError(f"Dataset {dataset!r} not found in {datasets_path}")
-        current[dataset]["version"] = up["version"]
-        current[dataset]["url"] = up["url"]
-        current[dataset]["zip_member"] = up["zip_member"]
-        current[dataset]["usage_url"] = up["usage_url"]
+        for field in ("version", "url", "zip_member", "usage_url"):
+            if field in up:
+                current[dataset][field] = up[field]
 
     datasets_path.write_text(
         json.dumps(current, ensure_ascii=False, indent=2) + "\n",
@@ -252,6 +325,15 @@ def main() -> int:
         help="Read MOE index HTML from a local file instead of fetching over HTTP.",
     )
     parser.add_argument(
+        "--taigi-last-modified",
+        help="Override Taigi ODS HTTP Last-Modified header for offline testing.",
+    )
+    parser.add_argument(
+        "--hakka-html-file",
+        type=pathlib.Path,
+        help="Read Hakka resource download HTML from a local file for offline testing.",
+    )
+    parser.add_argument(
         "--datasets-file",
         type=pathlib.Path,
         default=DEFAULT_DATASETS_PATH,
@@ -281,13 +363,46 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        current = json.loads(args.datasets_file.read_text(encoding="utf-8"))
         if args.html_file is not None:
             html_text = args.html_file.read_text(encoding="utf-8")
         else:
             html_text = fetch_html()
 
-        upstream = parse_moe_index(html_text)
-        current = json.loads(args.datasets_file.read_text(encoding="utf-8"))
+        live_mode = args.html_file is None
+        upstream = parse_moe_index(
+            html_text,
+            subpage_fetcher=fetch_html if live_mode else None,
+        )
+
+        if "taigi" in current:
+            taigi_url = str(current["taigi"]["url"])
+            if args.taigi_last_modified is not None:
+                upstream["taigi"] = {
+                    "version": parse_http_last_modified_date(args.taigi_last_modified),
+                    "url": taigi_url,
+                }
+            elif live_mode:
+                upstream["taigi"] = {
+                    "version": fetch_taigi_version(taigi_url),
+                    "url": taigi_url,
+                }
+
+        if "hakka" in current:
+            hakka_url = str(current["hakka"]["url"])
+            if args.hakka_html_file is not None:
+                hakka_html = args.hakka_html_file.read_text(encoding="utf-8")
+                upstream["hakka"] = {
+                    "version": parse_hakka_download_page(hakka_html),
+                    "url": hakka_url,
+                }
+            elif live_mode:
+                hakka_html = fetch_html(hakka_url)
+                upstream["hakka"] = {
+                    "version": parse_hakka_download_page(hakka_html),
+                    "url": hakka_url,
+                }
+
         changed, rows = compare_datasets(current, upstream)
         summary = format_summary_markdown(changed, rows)
 

@@ -2801,6 +2801,62 @@ describe("zhdict dictionary manager", function()
             assert.are.equal(1, #win.last_dict_mgr_state.curated_cards)
             assert(win.last_dict_mgr_state.curated_cards[1].title:find("WordNet", 1, true))
 
+            -- Step 5b: Verify Taigi & Hakka script protection, MOE recognition, and 6-item official tab pagination
+            assert.is_true(win:isProtectedScriptDict("教育部臺灣台語常用詞辭典"))
+            assert.is_true(win:isProtectedScriptDict("教育部臺灣客語辭典"))
+            assert.is_true(win:isMoeOfficialDict("教育部臺灣台語常用詞辭典"))
+            assert.is_true(win:isMoeOfficialDict("教育部臺灣客語辭典"))
+
+            local six_dicts = {}
+            local six_names = {
+                { id = "moedict", bookname = "教育部重編國語辭典修訂本（萌典）", order = 1 },
+                { id = "moedict-concised", bookname = "教育部國語辭典簡編本", order = 2 },
+                { id = "moedict-idioms", bookname = "教育部成語典", order = 3 },
+                { id = "moedict-mini", bookname = "教育部國語小字典", order = 4 },
+                { id = "moedict-taigi", bookname = "教育部臺灣台語常用詞辭典", order = 5 },
+                { id = "moedict-hakka", bookname = "教育部臺灣客語辭典", order = 6 },
+            }
+            for i = 1, #six_names do
+                six_dicts[i] = {
+                    id = six_names[i].id,
+                    folder = six_names[i].id,
+                    stem = six_names[i].id:gsub("%-", "_"),
+                    bookname = six_names[i].bookname,
+                    title_i18n = { zh_TW = six_names[i].bookname, en = six_names[i].id },
+                    summary_i18n = { zh_TW = "summary " .. i, en = "summary " .. i },
+                    recommended = (i == 1),
+                    order = six_names[i].order,
+                    version = "20261231",
+                    wordcount = 1000 * i,
+                    zip_size_bytes = 1024 * 1024,
+                    status = "not_installed",
+                    url = "https://example.invalid/" .. six_names[i].id .. ".zip",
+                }
+            end
+            cached_manifest = { schema_version = 1, dictionaries = six_dicts }
+            cur_ui_lang = "zh_TW"
+            win.dict_mgr_official_page = 1
+            win:openOfficialDownloads({})
+            local p1 = win.last_dict_mgr_state
+            assert.are.equal("official", p1.tab)
+            assert.are.equal(1, p1.official_page)
+            local per_page = win:dictManagerOfficialPerPage()
+            if #six_dicts > per_page then
+                assert.is_true(p1.official_total_pages >= 2)
+                assert.are.equal(per_page, #p1.official_cards)
+                assert(type(p1.check_updates_callback) == "function",
+                    "paginated official tab must keep Check for updates accessible")
+                win:onNextResult()
+                local p2 = win.last_dict_mgr_state
+                assert.are.equal(2, p2.official_page)
+                assert.are.equal(#six_dicts - per_page, #p2.official_cards)
+                assert.are.equal("moedict-hakka", p2.official_cards[#p2.official_cards].id)
+                win:onPrevResult()
+                assert.are.equal(1, win.last_dict_mgr_state.official_page)
+            else
+                assert.are.equal(6, #p1.official_cards)
+            end
+
             cur_ui_lang = "ja"
             win.dict_mgr_curated_cat = nil
             win:openCuratedDownloads()

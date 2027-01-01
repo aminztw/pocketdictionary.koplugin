@@ -4,7 +4,7 @@
 
 **遇見生字，不必放下閱讀器去滑手機。**
 
-連上 Wi-Fi，把教育部四部辭典與多語 StarDict 裝進閱讀器；<br />
+連上 Wi-Fi，把教育部官方辭典系列與多語 StarDict 裝進閱讀器；<br />
 平常翻頁零常駐負擔，查字時全螢幕大字、繁簡互通，<br />
 **還能直排讀萌典、同步進 Kobo／BOOX／HyRead 原生書櫃。**
 
@@ -26,7 +26,7 @@
 
 ## 一、連上 Wi-Fi 就裝好：教育部辭典 × 多語書架
 
-不用接電腦找字典檔。打開 **管理字典**，直接下載教育部《重編國語辭典修訂本（萌典）》、《簡編本》、《成語典》、《小字典》與多語 StarDict 字典。下載前自動檢查剩餘空間、點一下即可取消進度，日後也能一鍵檢查更新；裝完之後，飛航模式隨時都能查。
+不用接電腦找字典檔。打開 **管理字典**，直接下載教育部國語辭典系列（《重編國語辭典修訂本（萌典）》、《簡編本》、《成語典》、《小字典》）、**《臺灣台語常用詞辭典》**、**《臺灣客語辭典》（六腔整合）**與多語 StarDict 字典。下載前自動檢查剩餘空間、點一下即可取消進度，日後也能一鍵檢查更新；裝完之後，飛航模式隨時都能查。
 
 | <img src="docs/images/kindle-pocket-dictionary.png" width="240" alt="隨身辭典搜尋首頁實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="管理字典與教育部辭典下載頁實機截圖" /> |
 | :---: | :---: |
@@ -34,7 +34,7 @@
 
 ## 二、橫排清晰、直排對味：像翻一本真正的中文字典
 
-在支援直排的 **[KOReader TW](https://github.com/aminztw/koreader-tw)** 上，四部教育部辭典提供結果頁一鍵切換「**直排／橫排**」：注音聲調乖乖落在韻母右側、一到二位數字自動縱中橫、由右至左自然翻頁，還能直接點選釋義裡的詞條連結跳查（在原版 KOReader 會自動隱藏，零額外負擔）。
+在支援直排的 **[KOReader TW](https://github.com/aminztw/koreader-tw)** 上，教育部官方辭典提供結果頁一鍵切換「**直排／橫排**」：注音聲調乖乖落在韻母右側、一到二位數字自動縱中橫、由右至左自然翻頁，還能直接點選釋義裡的詞條連結跳查（在原版 KOReader 會自動隱藏，零額外負擔）。
 
 | <img src="docs/images/kindle-pocket-dictionary-result.png" width="240" alt="隨身辭典橫排查詢結果實機截圖" /> | <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="教育部辭典直排模式實機截圖" /> |
 | :---: | :---: |
@@ -135,7 +135,7 @@ BOOX／HyRead 原生系統直接支援 StarDict，Kobo 則使用開放的 DictHT
 | --- | --- |
 | **[KOReader TW](https://github.com/aminztw/koreader-tw)** | 繁中直排、彩機優化、預載以下四支外掛 |
 | **[開卷文獻庫](https://github.com/aminztw/kaijuan.koplugin)** | 連 Wi-Fi 逛台灣公開書庫與自家 OPDS，一鍵排成離線電子書 |
-| **隨身辭典**（本外掛） | 教育部四部辭典、直排萌典、繁簡互通與原生書櫃同步 |
+| **隨身辭典**（本外掛） | 教育部官方辭典、台客語辭典、直排萌典、繁簡互通與原生書櫃同步 |
 | **[繁中字型管理](https://github.com/aminztw/tcfontman.koplugin)** | 免費開源正文、簡轉繁、全字庫 Ext-B 與注音字型一鍵安裝 |
 | **[離線注音鍵盤](https://github.com/aminztw/bopomofo.koplugin)** | 17 萬筆詞庫大千注音、低閃爍局部更新與即時繁簡切換 |
 

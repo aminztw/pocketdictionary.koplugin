@@ -212,7 +212,7 @@ def main() -> None:
     parser.add_argument(
         "--dataset",
         default="all",
-        help="Dataset key (revised, concised, idioms, mini) or 'all'.",
+        help="Dataset key from moe_datasets.json or 'all'.",
     )
     parser.add_argument(
         "--input-root",

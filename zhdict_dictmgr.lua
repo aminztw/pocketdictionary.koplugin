@@ -618,11 +618,15 @@ function DictMgr:scan()
             elseif folder_a == "moedict-concised" then pa = 2
             elseif folder_a == "moedict-mini" then pa = 3
             elseif folder_a == "moedict-idioms" then pa = 4
+            elseif folder_a == "moedict-taigi" then pa = 5
+            elseif folder_a == "moedict-hakka" then pa = 6
             end
             if folder_b == "moedict" then pb = 1
             elseif folder_b == "moedict-concised" then pb = 2
             elseif folder_b == "moedict-mini" then pb = 3
             elseif folder_b == "moedict-idioms" then pb = 4
+            elseif folder_b == "moedict-taigi" then pb = 5
+            elseif folder_b == "moedict-hakka" then pb = 6
             end
             if pa ~= pb then
                 return pa < pb

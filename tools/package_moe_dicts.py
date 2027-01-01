@@ -273,7 +273,7 @@ def main() -> None:
     parser.add_argument(
         "--datasets",
         nargs="+",
-        help="Optional subset of datasets to package (default: all 4 datasets).",
+        help="Optional subset of datasets to package (default: all configured datasets).",
     )
     parser.add_argument(
         "--kobo-root",

@@ -23,7 +23,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT" \
             --summary-out /tmp/moe-update-summary.md
 
-      - name: Apply updates and verify all 4 datasets build cleanly
+      - name: Apply updates and verify all datasets build cleanly
         if: steps.check.outputs.changed == 'true'
         run: |
           python3 tools/check_moe_updates.py \

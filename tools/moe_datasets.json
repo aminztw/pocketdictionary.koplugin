@@ -110,5 +110,88 @@
       "ja": "常用漢字を収録し、発音が分かりやすく最も軽量で高速にダウンロードできます。",
       "ko": "자주 쓰는 한자를 수록했으며 발음이 명확하고 가장 빠르게 다운로드할 수 있습니다."
     }
+  },
+  "taigi": {
+    "version": "20261231",
+    "format": "taigi_ods",
+    "url": "https://sutian.moe.edu.tw/media/senn/ods/kautian.ods",
+    "source_page": "https://sutian.moe.edu.tw/zh-hant/siongkuantsuguan/",
+    "copyright_page": "https://sutian.moe.edu.tw/zh-hant/piantsip/pankhuan-singbing/",
+    "bookname": "教育部臺灣台語常用詞辭典",
+    "dictionary": "moedict-taigi",
+    "author": "中華民國教育部",
+    "edition": "臺灣學術網路第二版（中華民國112年6月）",
+    "archive_prefix": "moedict-taigi",
+    "order": 5,
+    "recommended": false,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部臺灣台語常用詞辭典",
+      "zh_CN": "教育部台湾台语常用词辞典",
+      "en": "MOE Taiwanese Hokkien Dictionary",
+      "ja": "教育部臺灣台語常用詞辭典（台湾語）",
+      "ko": "대만 교육부 대만어(타이기) 상용어 사전"
+    },
+    "summary_i18n": {
+      "zh_TW": "收錄台語漢字、臺羅拼音、釋義、例句、又唸作與腔調差異",
+      "zh_CN": "收录台语汉字、台罗拼音、释义、例句、又读与腔调差异",
+      "en": "Taiwanese Hokkien headwords with Tâi-lô romanization, definitions, examples, and dialect variants.",
+      "ja": "台湾語の漢字・台羅ピンイン・語釈・例文・異読・地域差を収録しています。",
+      "ko": "대만어 한자, 타이로 로마자 표기, 뜻풀이, 예문 및 지역별 발음 차이를 수록합니다."
+    }
+  },
+  "hakka": {
+    "version": "20261020",
+    "format": "hakka_ods_multi",
+    "url": "https://hakkadict.moe.edu.tw/resource_download",
+    "copyright_page": "https://hakkadict.moe.edu.tw/directions/%E7%AD%94%E5%AE%A2%E5%95%8F/%E7%89%88%E6%9C%AC%E6%8E%88%E6%AC%8A",
+    "sources": [
+      {
+        "dialect": "四縣腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E5%9B%9B%E7%B8%A3%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      },
+      {
+        "dialect": "海陸腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E6%B5%B7%E9%99%B8%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      },
+      {
+        "dialect": "大埔腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E5%A4%A7%E5%9F%94%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      },
+      {
+        "dialect": "饒平腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E9%A5%92%E5%B9%B3%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      },
+      {
+        "dialect": "詔安腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E8%A9%94%E5%AE%89%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      },
+      {
+        "dialect": "南四縣腔",
+        "url": "https://hakkadict.moe.edu.tw/static/resource/%E5%AE%A2%E8%AA%9E%E8%B3%87%E6%BA%90%E4%B8%8B%E8%BC%89/%E6%9C%AC%E8%BE%AD%E5%85%B8%E7%9A%84%E6%96%87%E5%AD%97/%E5%8D%97%E5%9B%9B%E7%B8%A3%E8%85%94%E8%A9%9E%E6%A2%9D%E8%A9%9E%E7%9B%AE%E6%96%87%E5%AD%97.ods"
+      }
+    ],
+    "bookname": "教育部臺灣客語辭典",
+    "dictionary": "moedict-hakka",
+    "author": "中華民國教育部",
+    "edition": "線上版（六腔文字資料）",
+    "archive_prefix": "moedict-hakka",
+    "order": 6,
+    "recommended": false,
+    "license": "CC BY-ND 3.0 TW",
+    "title_i18n": {
+      "zh_TW": "教育部臺灣客語辭典",
+      "zh_CN": "教育部台湾客语辞典",
+      "en": "MOE Taiwanese Hakka Dictionary",
+      "ja": "教育部臺灣客語辭典（台湾客家語）",
+      "ko": "대만 교육부 대만 객가어 사전"
+    },
+    "summary_i18n": {
+      "zh_TW": "整合四縣、海陸、大埔、饒平、詔安、南四縣六腔音讀、釋義與例句",
+      "zh_CN": "整合四县、海陆、大埔、饶平、诏安、南四县六腔音读、释义与例句",
+      "en": "Covers all 6 Taiwanese Hakka dialects (Sixian, Hailu, Dapu, Raoping, Zhao'an, South Sixian) with readings, definitions, and examples.",
+      "ja": "四県・海陸・大埔・饒平・詔安・南四県の6方言の読み・語釈・例文を統合収録しています。",
+      "ko": "쓰셴·하이루·다부·라오핑·자오안·남쓰셴 등 6개 객가어 방언의 발음, 뜻풀이, 예문을 통합 수록합니다."
+    }
   }
 }

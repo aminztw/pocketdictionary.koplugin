@@ -360,6 +360,7 @@ function ZhDictWindow:init()
     self.dict_page = 1
     self.dict_mgr_tab = "installed"
     self.dict_mgr_page = 1
+    self.dict_mgr_official_page = 1
     self.dict_mgr_curated_cat = nil
     self.dict_mgr_curated_page = 1
     self.dict_mgr_fetch_err = nil
@@ -1225,6 +1226,8 @@ function ZhDictWindow:bundledDictionaryPriority(name, scanned_override)
             elseif folder == "moedict-concised" then return 2
             elseif folder == "moedict-mini" then return 3
             elseif folder == "moedict-idioms" then return 4
+            elseif folder == "moedict-taigi" then return 5
+            elseif folder == "moedict-hakka" then return 6
             end
             return 50
         end
@@ -1601,7 +1604,12 @@ function ZhDictWindow:isProtectedScriptDict(dict_name)
     local lower = dict_name:lower()
     if lower:find("moedict", 1, true)
         or dict_name:find("萌典", 1, true)
-        or dict_name:find("重編國語辭典", 1, true) then
+        or dict_name:find("重編國語辭典", 1, true)
+        or dict_name:find("國語辭典簡編本", 1, true)
+        or dict_name:find("教育部成語典", 1, true)
+        or dict_name:find("國語小字典", 1, true)
+        or dict_name:find("臺灣台語常用詞辭典", 1, true)
+        or dict_name:find("臺灣客語辭典", 1, true) then
         return true
     end
     if self.dict_mgr and self.dict_mgr.scan then
@@ -1629,6 +1637,8 @@ local MOE_DICT_FOLDERS = {
     ["moedict-concised"] = true,
     ["moedict-idioms"] = true,
     ["moedict-mini"] = true,
+    ["moedict-taigi"] = true,
+    ["moedict-hakka"] = true,
     zhdict_moedict = true,
 }
 
@@ -1665,7 +1675,9 @@ function ZhDictWindow:isMoeOfficialDict(dict_name)
         or dict_name:find("重編國語辭典", 1, true)
         or dict_name:find("國語辭典簡編本", 1, true)
         or dict_name:find("教育部成語典", 1, true)
-        or dict_name:find("國語小字典", 1, true) then
+        or dict_name:find("國語小字典", 1, true)
+        or dict_name:find("臺灣台語常用詞辭典", 1, true)
+        or dict_name:find("臺灣客語辭典", 1, true) then
         return true
     end
     if self.dict_mgr and self.dict_mgr.scan then
@@ -2802,18 +2814,46 @@ function ZhDictWindow:buildFooterButtons(body_h)
         local data = self:collectDictManagerData()
         local row = {}
         if self.dict_mgr_tab == "official" then
-            row[#row + 1] = {
-                text = self:t("Check for updates"),
-                callback = function()
-                    self:openOfficialDownloads({ force_refresh = true })
-                end,
-            }
-            row[#row + 1] = withIcon({
-                text = self:t("Guide"),
-                callback = function()
-                    self:openDictGuide(true)
-                end,
-            }, "info")
+            local manifest = self.dict_mgr and self.dict_mgr.getCachedOfficialManifest
+                and self.dict_mgr:getCachedOfficialManifest() or nil
+            local total_items = (manifest and type(manifest.dictionaries) == "table")
+                and #manifest.dictionaries or 0
+            local per_page = self.dictManagerOfficialPerPage and self:dictManagerOfficialPerPage() or 4
+            local total_pages = math.max(1, math.ceil(total_items / per_page))
+            local cur_page = math.max(1, math.min(total_pages, self.dict_mgr_official_page or 1))
+            if total_pages > 1 then
+                row[#row + 1] = withIcon({
+                    text = self:t("Prev page"),
+                    enabled = cur_page > 1,
+                    callback = function()
+                        self:onPrevResult()
+                    end,
+                }, "chevron.left")
+                row[#row + 1] = {
+                    text = string.format("%d / %d", cur_page, total_pages),
+                    enabled = false,
+                }
+                row[#row + 1] = withIcon({
+                    text = self:t("Next page"),
+                    enabled = cur_page < total_pages,
+                    callback = function()
+                        self:onNextResult()
+                    end,
+                }, "chevron.right")
+            else
+                row[#row + 1] = {
+                    text = self:t("Check for updates"),
+                    callback = function()
+                        self:openOfficialDownloads({ force_refresh = true })
+                    end,
+                }
+                row[#row + 1] = withIcon({
+                    text = self:t("Guide"),
+                    callback = function()
+                        self:openDictGuide(true)
+                    end,
+                }, "info")
+            end
             row[#row + 1] = home_btn
             return { row }
         elseif self.dict_mgr_tab == "curated" then
@@ -3621,6 +3661,16 @@ function ZhDictWindow:onNextResult()
                 self.dict_mgr_page = self.dict_mgr_page + 1
                 self:rebuildUI()
             end
+        elseif self.dict_mgr_tab == "official" and self.dict_mgr and self.dict_mgr.getCachedOfficialManifest then
+            local manifest = self.dict_mgr:getCachedOfficialManifest()
+            local total_items = (manifest and type(manifest.dictionaries) == "table")
+                and #manifest.dictionaries or 0
+            local per_page = self.dictManagerOfficialPerPage and self:dictManagerOfficialPerPage() or 4
+            local total_pages = math.max(1, math.ceil(total_items / per_page))
+            if (self.dict_mgr_official_page or 1) < total_pages then
+                self.dict_mgr_official_page = (self.dict_mgr_official_page or 1) + 1
+                self:rebuildUI()
+            end
         elseif self.dict_mgr_tab == "curated" and self.dict_mgr and self.dict_mgr.loadCuratedCatalog then
             local cur_cat = self.dict_mgr_curated_cat or self:defaultCuratedCategory()
             local curated_items = self.dict_mgr.loadCuratedCatalog(cur_cat, self.curated_catalog_override) or {}
@@ -3670,6 +3720,9 @@ function ZhDictWindow:onPrevResult()
     elseif self.view_mode == "dict_mgr" then
         if self.dict_mgr_tab == "installed" and self.dict_mgr_page > 1 then
             self.dict_mgr_page = self.dict_mgr_page - 1
+            self:rebuildUI()
+        elseif self.dict_mgr_tab == "official" and (self.dict_mgr_official_page or 1) > 1 then
+            self.dict_mgr_official_page = self.dict_mgr_official_page - 1
             self:rebuildUI()
         elseif self.dict_mgr_tab == "curated" and (self.dict_mgr_curated_page or 1) > 1 then
             self.dict_mgr_curated_page = self.dict_mgr_curated_page - 1

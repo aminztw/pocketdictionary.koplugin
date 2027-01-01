@@ -26,7 +26,7 @@ Nothing breaks reading flow faster than unlocking your phone just to check a wor
 
 ## 1. Install over Wi-Fi, Read Offline
 
-Skip USB cables and manual file hunting. Open **Manage dictionaries** to grab the four official Taiwanese MOE Chinese dictionaries (Revised / Moedict, Concised, Idioms, Mini) alongside multilingual StarDict catalogs. Every download checks free space first, supports one-tap cancel, and checks for updates right inside the app.
+Skip USB cables and manual file hunting. Open **Manage dictionaries** to grab official Taiwanese MOE dictionaries — Mandarin (**Revised / Moedict**, **Concised**, **Idioms**, **Mini**), **Taiwanese Hokkien**, and **Taiwanese Hakka** (6-dialect unified) — alongside multilingual StarDict catalogs. Every download checks free space first, supports one-tap cancel, and checks for updates right inside the app.
 
 | <img src="docs/images/kindle-pocket-dictionary-en.png" width="240" alt="Pocket Dictionary English home screen" /> | <img src="docs/images/kindle-pocket-dictionary-manage.png" width="240" alt="Manage dictionaries Chinese MOE tab screenshot" /> |
 | :---: | :---: |
@@ -34,7 +34,7 @@ Skip USB cables and manual file hunting. Open **Manage dictionaries** to grab th
 
 ## 2. Clear Horizontally, Authentic Vertically
 
-On vertical-capable **[KOReader TW](https://github.com/aminztw/koreader-tw)** builds, all four MOE Chinese dictionaries offer a one-tap **Vertical / Horizontal** toggle right on the result page—complete with right-side Bopomofo tone placement, upright 1–2 digit numerals, RTL paging, and clickable cross-references (automatically hidden with zero overhead on vanilla KOReader).
+On vertical-capable **[KOReader TW](https://github.com/aminztw/koreader-tw)** builds, official MOE dictionaries offer a one-tap **Vertical / Horizontal** toggle right on the result page—complete with right-side Bopomofo tone placement, upright 1–2 digit numerals, RTL paging, and clickable cross-references (automatically hidden with zero overhead on vanilla KOReader).
 
 | <img src="docs/images/kindle-pocket-dictionary-result-en.png" width="240" alt="Pocket Dictionary English lookup result" /> | <img src="docs/images/kindle-pocket-dictionary-vertical.png" width="240" alt="MOE dictionary vertical mode screenshot" /> |
 | :---: | :---: |
@@ -103,7 +103,7 @@ Open top-right `☰` → **Settings** to customize UI/body fonts and sizes, swit
 | --- | --- |
 | **[KOReader TW](https://github.com/aminztw/koreader-tw)** | Traditional Chinese vertical reading &amp; color e-ink tuning, bundling all four plugins below |
 | **[KaiJuan Library](https://github.com/aminztw/kaijuan.koplugin)** | Browse free legal Chinese catalogs &amp; private OPDS over Wi-Fi as clean offline books |
-| **Pocket Dictionary** *(This plugin)* | Official MOE dictionaries, vertical Moedict mode, cross-script lookup &amp; native sync |
+| **Pocket Dictionary** *(This plugin)* | Official MOE Mandarin, Hokkien &amp; Hakka dictionaries, vertical mode, cross-script lookup &amp; native sync |
 | **[TC Font Manager](https://github.com/aminztw/tcfontman.koplugin)** | One-tap Wi-Fi installer for open-source TC, S2T, CNS Ext-B &amp; Bopomofo fonts |
 | **[Offline Bopomofo](https://github.com/aminztw/bopomofo.koplugin)** | 170K+ phrase Daqian Zhuyin keyboard with low-flash updates &amp; live T/S toggle |
 
