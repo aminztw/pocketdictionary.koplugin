@@ -1831,11 +1831,11 @@ function ZhDictWindow:dictManagerOfficialPerPage()
         and type(measured.count) == "number" and measured.count >= 1 then
         return measured.count
     end
-    local title_px = math.max(15, sizes.ui_px - 1)
-    local summary_px = math.max(13, sizes.banner_px - 2)
+    local title_px = math.max(14, sizes.ui_px - 2)
+    local summary_px = math.max(12, sizes.banner_px - 3)
     local meta_px = math.max(12, sizes.banner_px - 3)
-    local chrome_h = Screen:scaleBySize(has_kobo_line and 272 or 248)
-    local slot_h = Screen:scaleBySize(math.ceil((title_px + summary_px + meta_px) * 1.35) + 28)
+    local chrome_h = Screen:scaleBySize(has_kobo_line and 254 or 230)
+    local slot_h = Screen:scaleBySize(math.ceil((title_px + summary_px + meta_px) * 1.35) + 16)
     return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
@@ -1957,11 +1957,12 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
     end
     local seg_bar = self:buildSegmentedBar(inner_w, tab_specs, sizes, ui_face_name)
 
+    local is_official_tab = (active_tab == "official")
     local items = {
         align = "left",
-        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        VerticalSpan:new{ width = Screen:scaleBySize(is_official_tab and 6 or 12) },
         seg_bar,
-        VerticalSpan:new{ width = Screen:scaleBySize(12) },
+        VerticalSpan:new{ width = Screen:scaleBySize(is_official_tab and 6 or 12) },
     }
 
     local function buildPillButton(text, opts_pill, cb)
@@ -2338,7 +2339,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 alignment = "left",
             }
         end
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
 
         if not manifest then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
@@ -2410,10 +2411,10 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local gap_w = Screen:scaleBySize(8)
             local left_w = math.max(80, card_inner_w - pill_w - gap_w)
 
-            local title_px = math.max(15, sizes.ui_px - 1)
-            local summary_px = math.max(13, sizes.banner_px - 2)
+            local title_px = math.max(14, sizes.ui_px - 2)
+            local summary_px = math.max(12, sizes.banner_px - 3)
             local meta_px = math.max(12, sizes.banner_px - 3)
-            local card_gap = Screen:scaleBySize(6)
+            local card_gap = Screen:scaleBySize(4)
             local safety_pad = Screen:scaleBySize(2)
             local used_h = 0
             for idx = 1, #items do
@@ -2464,7 +2465,6 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     },
                 }
                 if summary ~= "" then
-                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
                     text_nodes[#text_nodes + 1] = TextWidget:new{
                         text = summary,
                         face = self:getUiFace(summary_px),
@@ -2473,7 +2473,6 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     }
                 end
                 if #meta_parts > 0 then
-                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
                     text_nodes[#text_nodes + 1] = TextWidget:new{
                         text = table.concat(meta_parts, " · "),
                         face = self:getUiFace(meta_px),
@@ -2538,8 +2537,8 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         radius = 12, -- unscaled_size_check: ignore
                         bordersize = 1, -- unscaled_size_check: ignore
                         color = (item.status == "installed") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
-                        padding_top = 6,
-                        padding_bottom = 6,
+                        padding_top = 4,
+                        padding_bottom = 4,
                         padding_left = 12,
                         padding_right = 12,
                     }
