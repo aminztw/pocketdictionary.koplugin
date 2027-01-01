@@ -28,7 +28,7 @@ local PREFERRED_CJK_FACES = {
     "Droid Sans Fallback",
 }
 
-local FALLBACK_FACE_STRING = table.concat({
+local FALLBACK_FACES = {
     "Noto Serif CJK TC",
     "Noto Sans CJK TC",
     "Noto Serif CJK JP",
@@ -36,7 +36,27 @@ local FALLBACK_FACE_STRING = table.concat({
     "Noto Serif CJK SC",
     "Noto Sans CJK SC",
     "Droid Sans Fallback",
-}, "|")
+}
+
+local FALLBACK_FACE_STRING = table.concat(FALLBACK_FACES, "|")
+
+local SUPPLEMENTARY_EXTB_FACES_DEFAULT = {
+    "TW-Sung-Ext-B",
+    "TW-Kai-Ext-B",
+    "Plangothic P2",
+    "BabelStone Han",
+    "HanaMinB",
+    "SimSun-ExtB",
+}
+
+local SUPPLEMENTARY_EXTB_FACES_KAI = {
+    "TW-Kai-Ext-B",
+    "TW-Sung-Ext-B",
+    "Plangothic P2",
+    "BabelStone Han",
+    "HanaMinB",
+    "SimSun-ExtB",
+}
 
 local CRE_PAGE_VIEW_MODE = 1 -- CreDocument.PAGE_VIEW_MODE (0 = SCROLL_VIEW_MODE, 1 = PAGE_VIEW_MODE)
 local CRE_MIN_CACHE_FILESIZE = 104857600 -- 100 MB: avoid writing cr3cache files for dictionary entries
@@ -192,6 +212,65 @@ function CreVertical.resolveFontFace(cre, font_path)
         return faces[1]
     end
     return "Noto Serif CJK TC"
+end
+
+function CreVertical.resolveFallbackFaces(cre, body_font_path, fallback_setting_override)
+    local faces = getFaceList(cre)
+    if #faces == 0 then
+        return FALLBACK_FACE_STRING
+    end
+
+    local by_lower = {}
+    for i = 1, #faces do
+        local f = faces[i]
+        if type(f) == "string" and f ~= "" then
+            by_lower[f:lower()] = f
+        end
+    end
+
+    local out = {}
+    local seen = {}
+    local function appendFace(name)
+        if type(name) == "string" and name ~= "" and not seen[name] then
+            seen[name] = true
+            out[#out + 1] = name
+        end
+    end
+
+    for i = 1, #FALLBACK_FACES do
+        appendFace(FALLBACK_FACES[i])
+    end
+
+    local fb_setting = fallback_setting_override
+    if fb_setting == nil then
+        local ok_s, G_rs = pcall(function() return _G.G_reader_settings end)
+        if ok_s and G_rs and type(G_rs.readSetting) == "function" then
+            local ok_r, val = pcall(G_rs.readSetting, G_rs, "fallback_font")
+            if ok_r and type(val) == "string" and val ~= "" then
+                fb_setting = val
+            end
+        end
+    end
+    if type(fb_setting) == "string" and fb_setting ~= "" then
+        local matched = by_lower[fb_setting:lower()]
+        if matched then
+            appendFace(matched)
+        end
+    end
+
+    local body_lower = type(body_font_path) == "string" and body_font_path:lower() or ""
+    local body_file = body_lower:match("([^/\\]+)$") or body_lower
+    local extb_list = body_file:find("kai", 1, true)
+        and SUPPLEMENTARY_EXTB_FACES_KAI
+        or SUPPLEMENTARY_EXTB_FACES_DEFAULT
+    for i = 1, #extb_list do
+        local matched = by_lower[extb_list[i]:lower()]
+        if matched then
+            appendFace(matched)
+        end
+    end
+
+    return table.concat(out, "|")
 end
 
 local function resolveBaseCssPath()
@@ -624,8 +703,9 @@ function CreVerticalWidget:init()
             pcall(function() doc:setIntProperty("crengine.font.fallback.sizes.adjusted", 1) end)
         end
         if doc.setStringProperty then
+            local fallback_faces = CreVertical.resolveFallbackFaces(cre, self.body_font_path)
             pcall(function() doc:setStringProperty("font.face.default", face) end)
-            pcall(function() doc:setStringProperty("crengine.font.fallback.faces", FALLBACK_FACE_STRING) end)
+            pcall(function() doc:setStringProperty("crengine.font.fallback.faces", fallback_faces) end)
         end
         if doc.setFontFace then
             pcall(function() doc:setFontFace(face) end)

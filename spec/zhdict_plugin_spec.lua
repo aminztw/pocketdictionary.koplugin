@@ -1016,6 +1016,56 @@ describe("zhdict fonts", function()
         assert.is_nil(fb_dir)
     end)
 
+    it("detects CJK Ext-B supplementary fallback fonts and emits Ext-B CSS fallback", function()
+        local font_list = {
+            { name = "TW-Sung", path = "/mnt/us/fonts/TW-Sung.ttf", file = "TW-Sung.ttf" },
+            { name = "TW-Sung-Ext-B", path = "/mnt/us/fonts/TW-Sung-Ext-B.ttf", file = "TW-Sung-Ext-B.ttf" },
+            { name = "TW-Kai-Ext-B", path = "/mnt/us/fonts/TW-Kai-Ext-B.ttf", file = "TW-Kai-Ext-B.ttf" },
+            { name = "CustomFallback", path = "/mnt/us/fonts/CustomFallback.ttf", file = "CustomFallback.ttf" },
+        }
+        assert.are.equal(
+            "/mnt/us/fonts/TW-Sung-Ext-B.ttf",
+            Fonts.findSupplementaryCjkFont{ body_font = "/mnt/us/fonts/TW-Sung.ttf", fonts = font_list, fallback_font = "" }
+        )
+        assert.are.equal(
+            "/mnt/us/fonts/TW-Kai-Ext-B.ttf",
+            Fonts.findSupplementaryCjkFont{ body_font = "/mnt/us/fonts/TW-Kai.ttf", fonts = font_list, fallback_font = "" }
+        )
+        assert.are.equal(
+            "/mnt/us/fonts/CustomFallback.ttf",
+            Fonts.findSupplementaryCjkFont{ body_font = "/mnt/us/fonts/TW-Sung.ttf", fonts = font_list, fallback_font = "CustomFallback" }
+        )
+        assert.is_nil(
+            Fonts.findSupplementaryCjkFont{
+                body_font = "/mnt/us/fonts/TW-Sung.ttf",
+                fonts = { { name = "TW-Sung", path = "/mnt/us/fonts/TW-Sung.ttf", file = "TW-Sung.ttf" } },
+                fallback_font = "",
+            }
+        )
+
+        local base_css = "@page { margin: 0; }"
+        local dual_css, dual_dir = Fonts.buildBodyCss(
+            base_css,
+            "/mnt/us/fonts/TW-Sung.ttf",
+            function() return true end,
+            "/mnt/us/fonts/TW-Sung-Ext-B.ttf"
+        )
+        assert.are.equal("/mnt/us/fonts", dual_dir)
+        assert(dual_css:find("'ZhDictBodyFont'", 1, true))
+        assert(dual_css:find("'ZhDictExtBFont'", 1, true))
+        assert(dual_css:find('url("TW-Sung-Ext-B.ttf")', 1, true))
+
+        local def_css, def_dir = Fonts.buildBodyCss(
+            base_css,
+            "",
+            function() return true end,
+            "/mnt/us/fonts/TW-Sung-Ext-B.ttf"
+        )
+        assert.are.equal("/mnt/us/fonts", def_dir)
+        assert(def_css:find("'ZhDictExtBFont'", 1, true))
+        assert(def_css:find("Noto Serif CJK TC", 1, true))
+    end)
+
     it("caches font scan results until force_refresh or clearCache", function()
         Fonts.clearCache()
         local scans = 0
@@ -4507,6 +4557,7 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
             "Vertical",
             "Layout: Vert",
             "Layout: Horiz",
+            "Tip: Hokkien/Hakka dictionaries use rare CJK Ext-B characters and Tâi-lô marks. If □ appears, switch body font in Settings or install an Ext-B fallback font (e.g. via TC Font Manager).",
         }
         local locales = { "zh_TW", "zh_CN", "ja", "ko", "en" }
         local prev_lang = fake_store.language
@@ -4642,6 +4693,62 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
         assert.is_true(win.last_settings_state.total_pages > 1)
 
         package.loaded["device"].screen.isColorEnabled = prev_ice
+    end)
+
+    it("appends installed Ext-B fallback faces in CreVertical without duplicating or mutating defaults", function()
+        local CreVertical = dofile(root_dir .. "/zhdict_cre_vertical.lua")
+        local mock_cre = {
+            getFontFaces = function()
+                return { "Noto Serif CJK TC", "TW-Sung-Ext-B", "TW-Kai-Ext-B", "MyFallback" }
+            end,
+        }
+        local sung_fb = CreVertical.resolveFallbackFaces(mock_cre, "/fonts/TW-Sung.ttf", "")
+        assert(sung_fb:find("TW-Sung-Ext-B|TW-Kai-Ext-B", 1, true), "Sung body should prefer TW-Sung-Ext-B first")
+        assert(sung_fb:find("Noto Serif CJK TC", 1, true))
+
+        local kai_fb = CreVertical.resolveFallbackFaces(mock_cre, "/fonts/TW-Kai.ttf", "MyFallback")
+        assert(kai_fb:find("MyFallback|TW-Kai-Ext-B|TW-Sung-Ext-B", 1, true), "Should honor fallback_font and prefer Kai Ext-B")
+        -- Ensure Noto Serif CJK TC appears only once
+        local _, count = kai_fb:gsub("Noto Serif CJK TC", "")
+        assert.are.equal(1, count)
+    end)
+
+    it("shows rare-glyph tip only for Hokkien/Hakka confirm dialogs when no Ext-B font is installed", function()
+        local UI = dofile(root_dir .. "/zhdict_ui.lua")
+        local l10n = dofile(root_dir .. "/zhdict_l10n.lua")
+        local shown = {}
+        local fake_extb = nil
+        local win = {
+            dict_mgr = {
+                localizedManifestField = function(m, loc, fb) return (m and m[loc]) or fb end,
+                formatSize = function(n) return tostring(n) .. " B" end,
+            },
+            fonts = {
+                findSupplementaryCjkFont = function() return fake_extb end,
+            },
+            getActiveLocaleKey = function() return "zh_TW" end,
+            getNativePlatform = function() return nil end,
+            t = function(_, s) return l10n(s) end,
+            showConfirm = function(_, spec) shown[#shown + 1] = spec.text end,
+            startOfficialDictDownload = function() end,
+            openOfficialDownloads = function() end,
+            openDictionaryPicker = function() end,
+        }
+        setmetatable(win, { __index = UI })
+
+        local tip = l10n("Tip: Hokkien/Hakka dictionaries use rare CJK Ext-B characters and Tâi-lô marks. If □ appears, switch body font in Settings or install an Ext-B fallback font (e.g. via TC Font Manager).")
+        win:openOfficialDictConfirm({ id = "moedict", dataset = "revised", bookname = "萌典", status = "not_installed" })
+        assert.is_nil(shown[#shown]:find(tip, 1, true), "Mandarin confirm must not show rare-glyph tip")
+
+        win:openOfficialDictConfirm({ id = "moedict-taigi", dataset = "taigi", bookname = "臺灣台語", status = "not_installed" })
+        assert(shown[#shown]:find(tip, 1, true), "Taigi confirm must show rare-glyph tip when Ext-B is missing")
+
+        win:openOfficialDictConfirm({ id = "moedict-hakka", dataset = "hakka", bookname = "臺灣客語", status = "not_installed" })
+        assert(shown[#shown]:find(tip, 1, true), "Hakka confirm must show rare-glyph tip when Ext-B is missing")
+
+        fake_extb = "/mnt/us/fonts/TW-Sung-Ext-B.ttf"
+        win:openOfficialDictConfirm({ id = "moedict-taigi", dataset = "taigi", bookname = "臺灣台語", status = "not_installed" })
+        assert.is_nil(shown[#shown]:find(tip, 1, true), "Taigi confirm must suppress tip when Ext-B is installed")
     end)
 end)
 

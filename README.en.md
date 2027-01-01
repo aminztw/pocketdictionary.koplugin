@@ -97,6 +97,14 @@ Download MOE dictionary ZIPs from [`dicts-latest`](https://github.com/aminztw/po
 
 Open top-right `☰` → **Settings** to customize UI/body fonts and sizes, switch across 5 UI languages, toggle auto-color / B&amp;W theme, and configure Chinese S2T/T2S, variants, erhua, display script, and MOE vertical/horizontal layout on KOReader TW. A built-in 5-language **Guide** is available from the home footer.
 
+## ❓ FAQ
+
+<details>
+<summary>Why do some Taiwanese Hokkien or Hakka entries show □ boxes or shifted tone marks?</summary>
+
+The dictionary files are intact. Official MOE Hokkien and Hakka dictionaries include rare CJK Extension A/B characters (such as `𥍉` and `㘝`) and Tâi-lô combining tone marks that default e-reader fonts often lack. Pocket Dictionary automatically falls back to installed Ext-B supplementary fonts (`TW-Sung-Ext-B`, `TW-Kai-Ext-B`, `Plangothic`, etc.—available in one tap via **[TC Font Manager `tcfontman.koplugin`](https://github.com/aminztw/tcfontman.koplugin)**) in both horizontal and vertical modes. Because Kobo's native Nickel reader uses its system font, rare Ext-B characters are best viewed inside KOReader.
+</details>
+
 ## 🧭 KOReader TW Plugin Ecosystem
 
 | Project | Highlights |

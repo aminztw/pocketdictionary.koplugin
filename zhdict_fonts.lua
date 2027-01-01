@@ -1,6 +1,30 @@
 local Fonts = {}
 
 local FALLBACK_STACK = "'ZhDictBodyFont', 'Noto Serif CJK TC', 'Noto Sans CJK TC', 'Noto Serif CJK SC', 'Noto Sans CJK SC', 'Droid Sans Fallback', serif"
+local FALLBACK_STACK_WITH_EXTB = "'ZhDictBodyFont', 'ZhDictExtBFont', 'Noto Serif CJK TC', 'Noto Sans CJK TC', 'Noto Serif CJK SC', 'Noto Sans CJK SC', 'Droid Sans Fallback', serif"
+local DEFAULT_STACK_WITH_EXTB = "'Noto Serif CJK TC', 'Noto Sans CJK TC', 'Noto Serif CJK SC', 'Noto Sans CJK SC', 'Droid Sans Fallback', 'ZhDictExtBFont', serif"
+local SUPPLEMENTARY_CJK_PATTERNS_DEFAULT = {
+    "tw%-sung%-ext%-b",
+    "tw%-kai%-ext%-b",
+    "plangothicp2",
+    "plangothic",
+    "babelstonehan",
+    "hanaminb",
+    "simsun%-extb",
+    "nomnatong",
+    "ext%-?b",
+}
+local SUPPLEMENTARY_CJK_PATTERNS_KAI = {
+    "tw%-kai%-ext%-b",
+    "tw%-sung%-ext%-b",
+    "plangothicp2",
+    "plangothic",
+    "babelstonehan",
+    "hanaminb",
+    "simsun%-extb",
+    "nomnatong",
+    "ext%-?b",
+}
 local cached_fonts = nil
 
 function Fonts.clearCache()
@@ -274,9 +298,83 @@ function Fonts.listFonts(opts)
     return combined
 end
 
-function Fonts.buildBodyCss(base_css, font_path, exists_fn)
+function Fonts.findSupplementaryCjkFont(opts)
+    opts = opts or {}
+    local body_font = type(opts.body_font) == "string" and opts.body_font or ""
+    local body_norm = normalizePath(body_font):lower()
+    local fonts = opts.fonts or Fonts.listFonts()
+    if type(fonts) ~= "table" or #fonts == 0 then
+        return nil
+    end
+
+    local fallback_setting = opts.fallback_font
+    if fallback_setting == nil then
+        local ok_s, G_rs = pcall(function() return _G.G_reader_settings end)
+        if ok_s and G_rs and type(G_rs.readSetting) == "function" then
+            local ok_r, val = pcall(G_rs.readSetting, G_rs, "fallback_font")
+            if ok_r and type(val) == "string" and val ~= "" then
+                fallback_setting = val
+            end
+        end
+    end
+
+    if type(fallback_setting) == "string" and fallback_setting ~= "" then
+        local target = fallback_setting:lower()
+        for i = 1, #fonts do
+            local entry = fonts[i]
+            if type(entry) == "table" and type(entry.path) == "string" and entry.path ~= "" then
+                local p_norm = normalizePath(entry.path):lower()
+                local name_l = type(entry.name) == "string" and entry.name:lower() or ""
+                if p_norm ~= body_norm and name_l == target then
+                    return entry.path
+                end
+            end
+        end
+    end
+
+    local body_file = body_norm:match("([^/\\]+)$") or body_norm
+    local patterns = body_file:find("kai", 1, true)
+        and SUPPLEMENTARY_CJK_PATTERNS_KAI
+        or SUPPLEMENTARY_CJK_PATTERNS_DEFAULT
+
+    for p = 1, #patterns do
+        local pat = patterns[p]
+        for i = 1, #fonts do
+            local entry = fonts[i]
+            if type(entry) == "table" and type(entry.path) == "string" and entry.path ~= "" then
+                local p_norm = normalizePath(entry.path):lower()
+                if p_norm ~= body_norm then
+                    local name_l = type(entry.name) == "string" and entry.name:lower() or ""
+                    local file_l = type(entry.file) == "string" and entry.file:lower() or ""
+                    if name_l:find(pat) or file_l:find(pat) then
+                        return entry.path
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+function Fonts.buildBodyCss(base_css, font_path, exists_fn, extb_path)
     local check = exists_fn or Fonts.fileExists
-    if type(font_path) ~= "string" or font_path == "" or not check(font_path) then
+    local has_body = type(font_path) == "string" and font_path ~= "" and check(font_path)
+    local has_extb = type(extb_path) == "string" and extb_path ~= "" and check(extb_path)
+
+    if not has_body then
+        if has_extb then
+            local extb_dir, extb_file = Fonts.splitPath(extb_path)
+            if extb_dir and extb_file and extb_file ~= "" then
+                local escaped_extb = extb_file:gsub("\\", "\\\\"):gsub('"', '\\"')
+                local css = table.concat({
+                    "@font-face { font-family: 'ZhDictExtBFont'; src: url(\"" .. escaped_extb .. "\"); }",
+                    base_css or "",
+                    "body { font-family: " .. DEFAULT_STACK_WITH_EXTB .. "; }",
+                }, "\n")
+                return css, extb_dir
+            end
+        end
         return base_css or "", nil
     end
 
@@ -286,6 +384,20 @@ function Fonts.buildBodyCss(base_css, font_path, exists_fn)
     end
 
     local escaped_file = filename:gsub("\\", "\\\\"):gsub('"', '\\"')
+    if has_extb then
+        local extb_dir, extb_file = Fonts.splitPath(extb_path)
+        if extb_dir == dir and extb_file and extb_file ~= "" and extb_file ~= filename then
+            local escaped_extb = extb_file:gsub("\\", "\\\\"):gsub('"', '\\"')
+            local css = table.concat({
+                "@font-face { font-family: 'ZhDictBodyFont'; src: url(\"" .. escaped_file .. "\"); }",
+                "@font-face { font-family: 'ZhDictExtBFont'; src: url(\"" .. escaped_extb .. "\"); }",
+                base_css or "",
+                "body { font-family: " .. FALLBACK_STACK_WITH_EXTB .. "; }",
+            }, "\n")
+            return css, dir
+        end
+    end
+
     local css = table.concat({
         "@font-face { font-family: 'ZhDictBodyFont'; src: url(\"" .. escaped_file .. "\"); }",
         base_css or "",

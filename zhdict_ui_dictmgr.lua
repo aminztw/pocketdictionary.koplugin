@@ -991,6 +991,16 @@ function ZhDictWindow:showOfficialDownloadsDialog(manifest, fetch_err, opts)
     self:rebuildUI()
 end
 
+local function isRareGlyphDictionary(item)
+    if type(item) ~= "table" then
+        return false
+    end
+    return item.id == "moedict-taigi"
+        or item.id == "moedict-hakka"
+        or item.dataset == "taigi"
+        or item.dataset == "hakka"
+end
+
 function ZhDictWindow:openOfficialDictConfirm(item, opts)
     opts = opts or {}
     local locale = self:getActiveLocaleKey()
@@ -1044,6 +1054,11 @@ function ZhDictWindow:openOfficialDictConfirm(item, opts)
     end
     if is_large_download then
         lines[#lines + 1] = self:t("Large file: download and verification may take 1-2 minutes depending on Wi-Fi speed.")
+    end
+    local has_extb = (self.fonts and type(self.fonts.findSupplementaryCjkFont) == "function"
+        and self.fonts.findSupplementaryCjkFont() ~= nil) or false
+    if isRareGlyphDictionary(item) and not has_extb then
+        lines[#lines + 1] = self:t("Tip: Hokkien/Hakka dictionaries use rare CJK Ext-B characters and Tâi-lô marks. If □ appears, switch body font in Settings or install an Ext-B fallback font (e.g. via TC Font Manager).")
     end
 
     if self:getNativePlatform() == "kobo" and type(item.kobo) == "table" then

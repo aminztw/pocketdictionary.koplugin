@@ -1772,13 +1772,21 @@ function ZhDictWindow:buildResultBody(content_w, body_h)
         local res_dir = nil
         if self.fonts and self.fonts.buildBodyCss then
             local body_font = opts.body_font or ""
+            local extb_font = (type(self.fonts.findSupplementaryCjkFont) == "function"
+                and self.fonts.findSupplementaryCjkFont({ body_font = body_font })) or ""
             local c_css = self._body_css_cache
-            if c_css and c_css.font == body_font and c_css.base == base_css then
+            if c_css and c_css.font == body_font and c_css.extb == extb_font and c_css.base == base_css then
                 css, res_dir = c_css.css, c_css.res_dir
             else
-                css, res_dir = self.fonts.buildBodyCss(base_css, opts.body_font)
+                css, res_dir = self.fonts.buildBodyCss(
+                    base_css,
+                    opts.body_font,
+                    nil,
+                    extb_font ~= "" and extb_font or nil
+                )
                 self._body_css_cache = {
                     font = body_font,
+                    extb = extb_font,
                     base = base_css,
                     css = css,
                     res_dir = res_dir,

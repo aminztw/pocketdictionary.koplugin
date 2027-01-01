@@ -124,6 +124,12 @@ BOOX／HyRead 原生系統直接支援 StarDict，Kobo 則使用開放的 DictHT
 </details>
 
 <details>
+<summary>查台語或客語辭典時出現方塊字（□）或音標偏移怎麼辦？</summary>
+
+這不是字典檔損壞。台語與客語辭典收錄許多 CJK 擴展 A／B 區罕見字（例如 `𥍉`、`㘝`）與臺羅組合音標，一般預設字型可能缺字。隨身辭典在橫排與直排模式都會**自動掛載已安裝的 Ext-B 補字字型**（支援 `TW-Sung-Ext-B`、`TW-Kai-Ext-B`、`Plangothic` 等，可透過 **[繁中字型管理 `tcfontman.koplugin`](https://github.com/aminztw/tcfontman.koplugin)** 一鍵安裝全字庫 Ext-B 補字包）。另請注意 Kobo 原生書櫃使用系統內建字型，罕見字建議於 KOReader 內查閱。
+</details>
+
+<details>
 <summary>改名或更新後設定會不見嗎？</summary>
 
 不會。內部設定鍵名維持 `zhdict_*`，升級都能直接沿用。
