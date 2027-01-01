@@ -4750,6 +4750,78 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
         win:openOfficialDictConfirm({ id = "moedict-taigi", dataset = "taigi", bookname = "臺灣台語", status = "not_installed" })
         assert.is_nil(shown[#shown]:find(tip, 1, true), "Taigi confirm must suppress tip when Ext-B is installed")
     end)
+
+    it("compacts official MOE cards and stops before overflowing body_h", function()
+        local UI = dofile(root_dir .. "/zhdict_ui.lua")
+        local l10n = dofile(root_dir .. "/zhdict_l10n.lua")
+        local six_dicts = {}
+        local names = {
+            "教育部重編國語辭典修訂本（萌典）",
+            "教育部國語辭典簡編本",
+            "教育部成語典",
+            "教育部國語小字典",
+            "教育部臺灣台語常用詞辭典",
+            "教育部臺灣客語辭典",
+        }
+        for i = 1, #names do
+            six_dicts[i] = {
+                id = "d" .. i,
+                folder = "d" .. i,
+                stem = "d" .. i,
+                bookname = names[i],
+                title_i18n = { zh_TW = names[i] },
+                summary_i18n = { zh_TW = "收錄完整釋義與例句，支援離線查詢" },
+                recommended = (i == 1),
+                order = i,
+                version = "20261231",
+                wordcount = 10000 * i,
+                zip_size_bytes = 2 * 1024 * 1024,
+                status = "not_installed",
+                url = "https://example.invalid/d" .. i .. ".zip",
+            }
+        end
+        local manifest = { schema_version = 1, dictionaries = six_dicts }
+        local fake_dm = {
+            fetchOfficialManifest = function() return manifest end,
+            getCachedOfficialManifest = function() return manifest end,
+            reconcileOfficialManifest = function() return six_dicts end,
+            localizedManifestField = function(m, loc, fb) return (m and m[loc]) or fb end,
+            formatEntryCount = function(n) return tostring(n) end,
+            formatSize = function() return "2.0 MB" end,
+            scan = function() return {} end,
+        }
+        local win = UI:new{
+            dict_mgr = fake_dm,
+            backend = { listDictionaries = function() return {} end },
+            history = { list = function() return {} end },
+            favorites = { list = function() return {} end },
+            get_options = function() return { ui_lang = "zh_TW", font_size = "medium", disabled_dicts = {} } end,
+            l10n = l10n,
+        }
+        win.dict_mgr_tab = "official"
+        win.dict_mgr_official_page = 1
+
+        -- Simulate a constrained body_h where mocked widgets can overflow if unguarded
+        local prev_scale = package.loaded["device"].screen.scaleBySize
+        local prev_get_h = package.loaded["device"].screen.getHeight
+        package.loaded["device"].screen.getHeight = function() return 800 end
+        package.loaded["device"].screen.scaleBySize = function(_, n) return n end
+
+        win._official_measured_per_page = nil
+        win:buildDictManagerBody(600, 620)
+        assert.is_true(#win.last_dict_mgr_state.official_cards >= 3)
+        assert.is_true(#win.last_dict_mgr_state.official_cards <= 6)
+
+        -- With a tight body_h, measured height guard trims cards and updates cached per-page count
+        win._official_measured_per_page = nil
+        local body_tight = win:buildDictManagerBody(600, 120)
+        assert(body_tight ~= nil, "tight body widget must be returned")
+        assert.is_true(#win.last_dict_mgr_state.official_cards < 6,
+            "tight body_h must trim official cards to avoid bottom clipping")
+
+        package.loaded["device"].screen.scaleBySize = prev_scale
+        package.loaded["device"].screen.getHeight = prev_get_h
+    end)
 end)
 
 if standalone then

@@ -1806,14 +1806,36 @@ function ZhDictWindow:dictManagerInstalledPerPage()
     return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
+local function officialLayoutKey(self, sizes, has_kobo_line)
+    local opts = self.get_options and self.get_options() or {}
+    return table.concat({
+        tostring(Screen:getWidth()),
+        "x",
+        tostring(Screen:getHeight()),
+        ":",
+        tostring(sizes.ui_px),
+        ":",
+        tostring(has_kobo_line == true),
+        ":",
+        tostring(opts.ui_font or ""),
+    })
+end
+
 function ZhDictWindow:dictManagerOfficialPerPage()
     local sizes = self:getFontSizes()
     local screen_h = Screen:getHeight()
     local has_kobo_line = (self:getNativePlatform() == "kobo")
-    local chrome_h = Screen:scaleBySize(has_kobo_line and 254 or 224)
-    local summary_px = math.max(14, sizes.banner_px - 1)
-    local meta_px = math.max(13, sizes.banner_px - 2)
-    local slot_h = Screen:scaleBySize(sizes.ui_px + summary_px + meta_px + 54)
+    local cache_key = officialLayoutKey(self, sizes, has_kobo_line)
+    local measured = self._official_measured_per_page
+    if type(measured) == "table" and measured.key == cache_key
+        and type(measured.count) == "number" and measured.count >= 1 then
+        return measured.count
+    end
+    local title_px = math.max(15, sizes.ui_px - 1)
+    local summary_px = math.max(13, sizes.banner_px - 2)
+    local meta_px = math.max(12, sizes.banner_px - 3)
+    local chrome_h = Screen:scaleBySize(has_kobo_line and 272 or 248)
+    local slot_h = Screen:scaleBySize(math.ceil((title_px + summary_px + meta_px) * 1.35) + 28)
     return math.max(3, math.min(6, math.floor(math.max(slot_h * 3, screen_h - chrome_h) / slot_h)))
 end
 
@@ -2316,7 +2338,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                 alignment = "left",
             }
         end
-        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
 
         if not manifest then
             local card_inner_w = math.max(140, inner_w - Screen:scaleBySize(40))
@@ -2382,11 +2404,24 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local start_idx = (official_cur_page - 1) * official_per_page + 1
             local end_idx = math.min(#reconciled, start_idx + official_per_page - 1)
 
-            local card_pad_h = Screen:scaleBySize(14)
+            local card_pad_h = Screen:scaleBySize(12)
             local card_inner_w = math.max(140, inner_w - card_pad_h * 2 - Screen:scaleBySize(2))
-            local pill_w = math.min(Screen:scaleBySize(118), math.floor(card_inner_w * 0.30))
-            local gap_w = Screen:scaleBySize(10)
+            local pill_w = math.min(Screen:scaleBySize(108), math.floor(card_inner_w * 0.27))
+            local gap_w = Screen:scaleBySize(8)
             local left_w = math.max(80, card_inner_w - pill_w - gap_w)
+
+            local title_px = math.max(15, sizes.ui_px - 1)
+            local summary_px = math.max(13, sizes.banner_px - 2)
+            local meta_px = math.max(12, sizes.banner_px - 3)
+            local card_gap = Screen:scaleBySize(6)
+            local safety_pad = Screen:scaleBySize(2)
+            local used_h = 0
+            local ok_hdr_sz, hdr_sz = pcall(function() return VerticalGroup:new(items):getSize() end)
+            if ok_hdr_sz and type(hdr_sz) == "table" and tonumber(hdr_sz.h) then
+                used_h = tonumber(hdr_sz.h)
+            end
+            local rendered_count = 0
+            local clipped = false
 
             for i = start_idx, end_idx do
                 local item = reconciled[i]
@@ -2415,38 +2450,42 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
 
                 local text_nodes = {
                     align = "left",
-                    TextBoxWidget:new{
+                    TextWidget:new{
                         text = title_line,
-                        face = self:getUiFace(sizes.ui_px),
+                        face = self:getUiFace(title_px),
                         bold = true,
                         fgcolor = Blitbuffer.COLOR_BLACK,
-                        width = left_w,
-                        alignment = "left",
+                        max_width = left_w,
                     },
                 }
                 if summary ~= "" then
-                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(3) }
-                    text_nodes[#text_nodes + 1] = TextBoxWidget:new{
+                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+                    text_nodes[#text_nodes + 1] = TextWidget:new{
                         text = summary,
-                        face = self:getUiFace(math.max(14, sizes.banner_px - 1)),
+                        face = self:getUiFace(summary_px),
                         fgcolor = COLOR_TEXT_MUTED,
-                        width = left_w,
-                        alignment = "left",
+                        max_width = left_w,
                     }
                 end
                 if #meta_parts > 0 then
-                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(3) }
-                    text_nodes[#text_nodes + 1] = TextBoxWidget:new{
+                    text_nodes[#text_nodes + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+                    text_nodes[#text_nodes + 1] = TextWidget:new{
                         text = table.concat(meta_parts, " · "),
-                        face = self:getUiFace(math.max(13, sizes.banner_px - 2)),
+                        face = self:getUiFace(meta_px),
                         fgcolor = COLOR_TEXT_MUTED,
-                        width = left_w,
-                        alignment = "left",
+                        max_width = left_w,
                     }
                 end
 
                 local left_tap = TappableBox:new{
-                    VerticalGroup:new(text_nodes),
+                    FrameContainer:new{
+                        width = left_w,
+                        bordersize = 0,
+                        padding = 0,
+                        margin = 0,
+                        background = nil,
+                        VerticalGroup:new(text_nodes),
+                    },
                     on_tap = open_confirm,
                     on_hold = open_confirm,
                 }
@@ -2494,14 +2533,30 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                         radius = 12, -- unscaled_size_check: ignore
                         bordersize = 1, -- unscaled_size_check: ignore
                         color = (item.status == "installed") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
-                        padding_top = 11,
-                        padding_bottom = 11,
-                        padding_left = 14,
-                        padding_right = 14,
+                        padding_top = 6,
+                        padding_bottom = 6,
+                        padding_left = 12,
+                        padding_right = 12,
                     }
                 )
+                local card_h = 0
+                local ok_csz, csz = pcall(function() return card:getSize() end)
+                if ok_csz and type(csz) == "table" and tonumber(csz.h) then
+                    card_h = tonumber(csz.h)
+                end
+                local needed_gap = (rendered_count > 0) and card_gap or 0
+                if rendered_count > 0 and body_h > 0 and card_h > 0
+                    and (used_h + needed_gap + card_h + safety_pad) > body_h then
+                    clipped = true
+                    break
+                end
+                if rendered_count > 0 then
+                    items[#items + 1] = VerticalSpan:new{ width = card_gap }
+                    used_h = used_h + card_gap
+                end
                 items[#items + 1] = card
-                items[#items + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+                used_h = used_h + card_h
+                rendered_count = rendered_count + 1
 
                 state_snapshot.official_cards[#state_snapshot.official_cards + 1] = {
                     id = item.id,
@@ -2511,6 +2566,11 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     pill_text = pill_text,
                     callback = open_confirm,
                 }
+            end
+            if clipped and rendered_count > 0 then
+                local cache_key = officialLayoutKey(self, sizes, kobo_status ~= nil)
+                self._official_measured_per_page = { key = cache_key, count = rendered_count }
+                state_snapshot.official_total_pages = math.max(1, math.ceil(#reconciled / rendered_count))
             end
         end
     elseif active_tab == "curated" then
