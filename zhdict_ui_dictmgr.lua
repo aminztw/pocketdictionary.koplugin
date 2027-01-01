@@ -2536,7 +2536,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     {
                         radius = 12, -- unscaled_size_check: ignore
                         bordersize = 1, -- unscaled_size_check: ignore
-                        color = (item.status == "installed") and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
+                        color = (item.status == "installed") and Blitbuffer.COLOR_GRAY or Blitbuffer.COLOR_DARK_GRAY,
                         padding_top = 4,
                         padding_bottom = 4,
                         padding_left = 12,
@@ -2766,7 +2766,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     {
                         radius = 12, -- unscaled_size_check: ignore
                         bordersize = 1, -- unscaled_size_check: ignore
-                        color = is_installed and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_DARK_GRAY,
+                        color = is_installed and Blitbuffer.COLOR_GRAY or Blitbuffer.COLOR_DARK_GRAY,
                         padding_top = 6,
                         padding_bottom = 6,
                         padding_left = 14,
