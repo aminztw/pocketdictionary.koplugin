@@ -247,7 +247,38 @@ package.preload["ui/widget/overlapgroup"] = function()
     return makeWidgetClass()
 end
 package.preload["ui/widget/verticalgroup"] = function()
-    return makeWidgetClass()
+    local VerticalGroup = makeWidgetClass()
+    VerticalGroup._size = nil
+    VerticalGroup._offsets = {}
+    function VerticalGroup:getSize()
+        if not self._size then
+            self._size = { w = 0, h = 0 }
+            self._offsets = {}
+            for i, widget in ipairs(self) do
+                local w_size = widget:getSize()
+                self._offsets[i] = { x = w_size.w, y = self._size.h }
+                self._size.h = self._size.h + w_size.h
+                if w_size.w > self._size.w then
+                    self._size.w = w_size.w
+                end
+            end
+        end
+        return self._size
+    end
+    function VerticalGroup:paintTo(bb, x, y)
+        self:getSize()
+        for i, widget in ipairs(self) do
+            local off_y = self._offsets[i].y
+            if widget.paintTo then
+                widget:paintTo(bb, x, y + off_y)
+            end
+        end
+    end
+    function VerticalGroup:resetLayout()
+        self._size = nil
+        self._offsets = {}
+    end
+    return VerticalGroup
 end
 package.preload["ui/widget/verticalspan"] = function()
     return makeWidgetClass()
@@ -4808,9 +4839,14 @@ describe("zhdict CREngine vertical layout (koreader-tw)", function()
         package.loaded["device"].screen.scaleBySize = function(_, n) return n end
 
         win._official_measured_per_page = nil
-        win:buildDictManagerBody(600, 620)
+        local body_normal = win:buildDictManagerBody(600, 620)
         assert.is_true(#win.last_dict_mgr_state.official_cards >= 3)
         assert.is_true(#win.last_dict_mgr_state.official_cards <= 6)
+        local vg = body_normal[1]
+        assert(vg ~= nil, "body VerticalGroup must exist")
+        assert.is_nil(rawget(vg, "_size"), "items table must not have stale cached _size before first layout")
+        vg:paintTo({}, 0, 0)
+        assert.are.equal(#vg, #vg._offsets, "VerticalGroup offsets must cover every child widget")
 
         -- With a tight body_h, measured height guard trims cards and updates cached per-page count
         win._official_measured_per_page = nil

@@ -2416,9 +2416,14 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
             local card_gap = Screen:scaleBySize(6)
             local safety_pad = Screen:scaleBySize(2)
             local used_h = 0
-            local ok_hdr_sz, hdr_sz = pcall(function() return VerticalGroup:new(items):getSize() end)
-            if ok_hdr_sz and type(hdr_sz) == "table" and tonumber(hdr_sz.h) then
-                used_h = tonumber(hdr_sz.h)
+            for idx = 1, #items do
+                local w = items[idx]
+                if type(w) == "table" and type(w.getSize) == "function" then
+                    local ok_sz, sz = pcall(function() return w:getSize() end)
+                    if ok_sz and type(sz) == "table" and tonumber(sz.h) then
+                        used_h = used_h + tonumber(sz.h)
+                    end
+                end
             end
             local rendered_count = 0
             local clipped = false
@@ -2545,7 +2550,7 @@ function ZhDictWindow:buildDictManagerBody(content_w, body_h)
                     card_h = tonumber(csz.h)
                 end
                 local needed_gap = (rendered_count > 0) and card_gap or 0
-                if rendered_count > 0 and body_h > 0 and card_h > 0
+                if rendered_count > 0 and type(body_h) == "number" and body_h > 0 and card_h > 0
                     and (used_h + needed_gap + card_h + safety_pad) > body_h then
                     clipped = true
                     break
