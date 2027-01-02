@@ -14,6 +14,7 @@ import gzip
 import json
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -22,6 +23,22 @@ import zipfile
 
 DATASETS_PATH = pathlib.Path(__file__).with_name("moe_datasets.json")
 DETERMINISTIC_ZIP_DATE = (2026, 1, 1, 0, 0, 0)
+ZHUYIN_FONT_URL = "file:///mnt/onboard/fonts/NotoSansCJKtc-Regular.otf"
+ZHUYIN_FONT_STYLE = (
+    "<style>@font-face{font-family:Zhuyin;"
+    f"src:url({ZHUYIN_FONT_URL})"
+    "}</style>"
+)
+ZHUYIN_FIELD = re.compile(r'(<div class="moe-field"><b>注音(?:一式)?：</b>)([^<]*[ㄅ-ㄩ][^<]*)(</div>)')
+
+
+def style_zhuyin(body: str) -> str:
+    styled, count = ZHUYIN_FIELD.subn(
+        r'''\1<span style="font-family:Zhuyin,sans-serif!important;">\2</span>\3''',
+        body,
+    )
+    # Nickel extracts each definition separately, not the shard's top-level HTML.
+    return ZHUYIN_FONT_STYLE + styled if count else body
 
 
 def load_datasets(datasets_path: pathlib.Path = DATASETS_PATH) -> dict[str, dict]:
@@ -85,7 +102,7 @@ def write_dictfile(dict_dir: pathlib.Path, stem: str, df_path: pathlib.Path) -> 
                 headword = sanitize_df_headword(word)
                 if not headword:
                     continue
-                clean_body = sanitize_df_html_body(body)
+                clean_body = sanitize_df_html_body(style_zhuyin(body))
                 out.write(f"@ {headword}\n<html>\n{clean_body}\n\n")
                 count += 1
         if count != expected_words:

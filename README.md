@@ -89,6 +89,7 @@
 ## 📱 同步到原生閱讀器
 
 - **Kobo（Nickel）**：在 **管理字典 → 中文辭典** 點任一部教育部辭典 → **設為 Kobo 原生字典**，會自動安裝到 `.kobo/custom-dict/dicthtml-TW.zip`（原生介面顯示「客製化／TW」，可在 **更多 → Kobo 原生字典設定** 切換檔名或移除）。離開 KOReader 後長按字詞即可查。
+  - **原生注音**：安裝支援注音的新字典包時，外掛會在需要時將 KOReader TW 內建的 `NotoSansCJKtc-Regular.otf` 複製到 Kobo 根目錄的 `fonts/`。請完整重開 Kobo 後查詞；若缺少字型，仍可看釋義，但注音可能無法顯示。此方式不需要韌體補丁，也不會改變書籍字型。
 - **BOOX／HyRead（Android）**：在 **管理字典 → 已安裝** 點字典詳情 → **匯出到閱讀器原生字典**（預設 BOOX `/storage/emulated/0/dicts`、HyRead `/storage/emulated/0/Dict`）。自訂路徑與 HyRead 用的 `.dict.dz` 解壓位於 **更多 → 閱讀器原生字典設定**。
 
 <a id="設定"></a>

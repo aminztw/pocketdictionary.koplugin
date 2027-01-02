@@ -461,6 +461,41 @@ function DictMgr:getKoboCustomDictDir()
     return self.kobo_custom_dict_dir
 end
 
+local KOBO_ZHUYIN_FONT = "NotoSansCJKtc-Regular.otf"
+local KOBO_ZHUYIN_SHA256 = "dce08bd4fd91aa8aa76ed8fea4b694c2dfb8550f67871e326843212ddbeb88b4"
+
+function DictMgr:ensureKoboZhuyinFont()
+    local dir = self.kobo_font_dir
+    local dest = dir .. "/" .. KOBO_ZHUYIN_FONT
+    if not self.lfs or type(self.lfs.symlinkattributes) ~= "function"
+        or hasSymlinkComponent(dest, self.lfs) then
+        return "failed"
+    end
+    local mode = self.lfs.symlinkattributes(dest, "mode")
+    if mode then
+        return mode == "file" and self:sha256File(dest) == KOBO_ZHUYIN_SHA256 and "present" or "failed"
+    end
+
+    local font_dir = self.builtin_font_dir
+    if not font_dir then
+        local ok, fonts = pcall(require, "fontlist")
+        font_dir = ok and fonts.fontdir
+    end
+    if type(font_dir) ~= "string" then
+        return "missing"
+    end
+    local source = font_dir .. "/noto/" .. KOBO_ZHUYIN_FONT
+    if not fileExists(source) then
+        return "missing"
+    end
+    local size = fileSize(source, self.lfs)
+    if not size or size <= 0 or self:sha256File(source) ~= KOBO_ZHUYIN_SHA256
+        or not mkdirRecursive(dir, self.lfs) then
+        return "failed"
+    end
+    return copyFileAtomic(source, dest, self.lfs, size) and "copied" or "failed"
+end
+
 function DictMgr:koboSlotPath(slot_filename)
     local fn = slot_filename or DictMgr.KOBO_DEFAULT_FILENAME
     if not DictMgr.isValidKoboSlotFilename(fn) then
@@ -588,6 +623,7 @@ function DictMgr:prepareKoboNativeDownload(item, slot_filename)
         url = item.kobo.url,
         zip_size_bytes = tonumber(item.kobo.zip_size_bytes) or 0,
         zip_sha256 = type(item.kobo.zip_sha256) == "string" and item.kobo.zip_sha256 or nil,
+        zhuyin_font = item.kobo.zhuyin_font == true,
         tmp_dir = tmp_dir,
         tmp_zip_path = tmp_dir .. "/" .. (item.id or "kobo") .. "_" .. stamp .. ".zip.part",
         pid_file = tmp_dir .. "/" .. (item.id or "kobo") .. "_" .. stamp .. ".pid",
@@ -711,6 +747,11 @@ function DictMgr:installKoboNativeArchive(session, previous_meta)
 
     self:cleanupKoboNativeSession(session)
     local final_size = fileSize(session.target_path, self.lfs)
+    local font_status
+    if session.zhuyin_font then
+        local ok, status = pcall(self.ensureKoboZhuyinFont, self)
+        font_status = ok and status or "failed"
+    end
     return true, {
         id = session.id,
         dataset = session.dataset,
@@ -720,6 +761,7 @@ function DictMgr:installKoboNativeArchive(session, previous_meta)
         path = session.target_path,
         size_bytes = final_size,
         sha256 = session.zip_sha256,
+        zhuyin_font_status = font_status,
     }
 end
 

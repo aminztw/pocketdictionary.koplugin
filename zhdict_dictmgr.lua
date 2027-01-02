@@ -268,7 +268,7 @@ local function mkdirRecursive(dir, lfs_mod)
     return isDirectory(norm, lfs_mod), nil
 end
 
-local function copyFileAtomic(src_path, dst_path, lfs_mod)
+local function copyFileAtomic(src_path, dst_path, lfs_mod, expected_new_size)
     local tmp_path = dst_path .. ".tmp"
     if hasSymlinkComponent(src_path, lfs_mod)
         or hasSymlinkComponent(dst_path, lfs_mod)
@@ -305,12 +305,19 @@ local function copyFileAtomic(src_path, dst_path, lfs_mod)
     src_fh:close()
     local ok_f, f_err = dst_fh:flush()
     local ok_c, c_err = dst_fh:close()
-    if ok_f == false or ok_c == false then
+    if not ok_f or not ok_c then
         os.remove(tmp_path)
         return false, tostring(f_err or c_err or "close failed"), total
     end
 
-    os.remove(dst_path)
+    if expected_new_size then
+        if total ~= expected_new_size or lfs_mod.symlinkattributes(dst_path, "mode") then
+            os.remove(tmp_path)
+            return false, "copy_size_mismatch_or_destination_exists", total
+        end
+    else
+        os.remove(dst_path)
+    end
     local ok_r, r_err = os.rename(tmp_path, dst_path)
     if not ok_r then
         os.remove(tmp_path)
@@ -375,6 +382,8 @@ function DictMgr:new(opts)
         boox_dict_dir = normalizePath(opts.boox_dict_dir) or DictMgr.BOOX_NATIVE_DICT_DIR,
         hyread_dict_dir = normalizePath(opts.hyread_dict_dir) or DictMgr.HYREAD_NATIVE_DICT_DIR,
         kobo_custom_dict_dir = normalizePath(opts.kobo_custom_dict_dir) or DictMgr.KOBO_CUSTOM_DICT_DIR,
+        kobo_font_dir = normalizePath(opts.kobo_font_dir) or "/mnt/onboard/fonts",
+        builtin_font_dir = normalizePath(opts.builtin_font_dir),
         android_brand_override = opts.android_brand_override,
         unpack_dz_fn = opts.unpack_dz_fn,
         manifest_url = opts.manifest_url or DictMgr.OFFICIAL_MANIFEST_URL,
@@ -1283,6 +1292,7 @@ function DictMgr.parseOfficialManifest(raw_json, json_decode)
                             zip_size_bytes = tonumber(raw.kobo.zip_size_bytes) or 0,
                             zip_sha256 = k_sha,
                             default_filename = default_fn,
+                            zhuyin_font = raw.kobo.zhuyin_font == true,
                         }
                     end
                 end

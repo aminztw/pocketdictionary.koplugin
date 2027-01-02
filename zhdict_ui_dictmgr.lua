@@ -621,6 +621,9 @@ function ZhDictWindow:confirmInstallKoboNative(item, opts)
         end
     end
     lines[#lines + 1] = self:t("Your KOReader dictionaries stay untouched. Exit KOReader or reboot to load it in Kobo.")
+    if item.kobo.zhuyin_font then
+        lines[#lines + 1] = self:t("Kobo needs Noto Sans CJK TC to show Zhuyin. The bundled font will be copied if needed.")
+    end
 
     self:showConfirm{
         text = table.concat(lines, "\n"),
@@ -649,11 +652,15 @@ function ZhDictWindow:startKoboNativeDownload(item, slot_filename, opts)
         end
         self:rebuildUI()
         local installed_fn = (type(res) == "table" and res.filename) or slot_filename
-        self:showInfo(
-            string.format(self:t('Installed "%s" for Kobo native reader (%s).'), title, installed_fn)
-            .. "\n" .. self:t("Exit KOReader to return to Kobo (or reboot) to load the new dictionary."),
-            6
-        )
+        local message = string.format(self:t('Installed "%s" for Kobo native reader (%s).'), title, installed_fn)
+            .. "\n" .. self:t("Exit KOReader to return to Kobo (or reboot) to load the new dictionary.")
+        local font_status = type(res) == "table" and res.zhuyin_font_status
+        if font_status == "present" or font_status == "copied" then
+            message = message .. "\n" .. self:t("Noto Sans CJK TC is ready. Restart Kobo to load the font for Zhuyin.")
+        elseif font_status then
+            message = message .. "\n" .. self:t("Noto Sans CJK TC could not be prepared. Definitions still work, but Zhuyin may not display.")
+        end
+        self:showInfo(message, font_status and 10 or 6)
     end
 
     local kobo_zip_size = tonumber(kobo_pkg.zip_size_bytes) or 0
@@ -795,7 +802,8 @@ function ZhDictWindow:openKoboNativeSettingsDialog()
 
     local buttons = {
         { {
-            text = status_line .. "\n" .. (self.dict_mgr:getKoboCustomDictDir() or ""),
+            text = status_line .. "\n" .. (self.dict_mgr:getKoboCustomDictDir() or "")
+                .. "\n\n" .. self:t("Kobo dictionaries with Zhuyin need Noto Sans CJK TC in the Kobo fonts folder."),
             enabled = false,
             align = "left",
         } },

@@ -3790,6 +3790,8 @@ describe("zhdict dictionary manager", function()
             local mgr = DictMgr:new{
                 koreader_dict_dir = tmp .. "/koreader/data/dict",
                 kobo_custom_dict_dir = tmp .. "/kobo_custom",
+                kobo_font_dir = tmp .. "/fonts",
+                builtin_font_dir = tmp .. "/bundled_fonts",
                 lfs = lfs_stub,
                 device = kobo_dev,
                 http_request = function(_, opts)
@@ -3798,7 +3800,18 @@ describe("zhdict dictionary manager", function()
                     fh:close()
                     return true, #payload_to_serve
                 end,
-                sha256_file = function() return sha_to_return, nil end,
+                sha256_file = function(path)
+                    if path:match("NotoSansCJKtc%-Regular%.otf$") then
+                        local fh = assert(io.open(path, "rb"))
+                        local data = fh:read("*a")
+                        fh:close()
+                        if data == "test-font" then
+                            return "dce08bd4fd91aa8aa76ed8fea4b694c2dfb8550f67871e326843212ddbeb88b4"
+                        end
+                        return string.rep("0", 64)
+                    end
+                    return sha_to_return
+                end,
             }
 
             assert.are.equal("kobo", mgr:getNativePlatform())
@@ -3817,16 +3830,43 @@ describe("zhdict dictionary manager", function()
             assert.is_true(ok_i, tostring(res1))
             assert.are.equal("dicthtml-TW.zip", res1.filename)
             assert.are.equal(tmp .. "/kobo_custom/dicthtml-TW.zip", res1.path)
+            assert.is_nil(res1.zhuyin_font_status)
 
             local st1 = mgr:getKoboNativeStatus(res1, "dicthtml-TW.zip")
             assert.is_true(st1.installed)
             assert.is_false(st1.external_untracked)
             assert.are.equal("moedict", st1.meta.id)
 
+            item.kobo.zhuyin_font = true
+            local ok_missing, missing = mgr:installKoboNativeDict(item, "dicthtml-TW.zip")
+            assert.is_true(ok_missing)
+            assert.are.equal("missing", missing.zhuyin_font_status)
+            assert(lfs_stub.mkdir(tmp .. "/bundled_fonts/noto"))
+            local font_name = "NotoSansCJKtc-Regular.otf"
+            local source_font = assert(io.open(tmp .. "/bundled_fonts/noto/" .. font_name, "wb"))
+            source_font:write("test-font")
+            source_font:close()
+
             -- Switch slot filename to dicthtml-zh.zip and ensure previous plugin-managed file is removed
             local ok_i2, res2 = mgr:installKoboNativeDict(item, "dicthtml-zh.zip", { previous_meta = res1 })
             assert.is_true(ok_i2, tostring(res2))
             assert.are.equal("dicthtml-zh.zip", res2.filename)
+            assert.are.equal("copied", res2.zhuyin_font_status)
+            assert.are.equal("present", mgr:ensureKoboZhuyinFont())
+            local font_path = tmp .. "/fonts/" .. font_name
+            local conflict = assert(io.open(font_path, "wb"))
+            conflict:write("other-font")
+            conflict:close()
+            local prepared, session = mgr:prepareKoboNativeDownload(item, "dicthtml-zh.zip")
+            assert.is_true(prepared)
+            assert.is_true(mgr:downloadKoboNativeArchive(session))
+            assert.is_true(mgr:verifyKoboNativeArchive(session))
+            local ok_conflict, unchanged = mgr:installKoboNativeArchive(session)
+            assert.is_true(ok_conflict)
+            assert.are.equal("failed", unchanged.zhuyin_font_status)
+            local existing = assert(io.open(font_path, "rb"))
+            assert.are.equal("other-font", existing:read("*a"))
+            existing:close()
             assert.is_nil(io.open(tmp .. "/kobo_custom/dicthtml-TW.zip", "rb"),
                 "switching Kobo slot filename should remove previous plugin-managed file")
             local f_zh = io.open(tmp .. "/kobo_custom/dicthtml-zh.zip", "rb")

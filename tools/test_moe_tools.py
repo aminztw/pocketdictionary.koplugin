@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -479,6 +480,23 @@ class MoeToolsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_moe_official_kobo.verify_kobo_zip(invalid_kobo_zip)
 
+    def test_kobo_zhuyin_styles_only_pronunciation_and_detects_styled_archive(self) -> None:
+        body = '<div class="moe-field"><b>注音一式：</b>ㄒㄩㄝˊ　ㄒㄧㄠˋ</div><p>原本的釋義</p>'
+        styled = build_moe_official_kobo.style_zhuyin(body)
+        self.assertIn("file:///mnt/onboard/fonts/NotoSansCJKtc-Regular.otf", styled)
+        self.assertIn(
+            """<span style="font-family:Zhuyin,sans-serif!important;">ㄒㄩㄝˊ　ㄒㄧㄠˋ</span>""",
+            styled,
+        )
+        self.assertTrue(styled.endswith("<p>原本的釋義</p>"))
+        self.assertEqual(build_moe_official_kobo.style_zhuyin("<p>沒有注音</p>"), "<p>沒有注音</p>")
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "kobo.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("words", b"index")
+                archive.writestr("學校.html", gzip.compress(styled.encode()))
+            self.assertTrue(package_moe_dicts.validate_kobo_zip(path))
+
     def test_package_moe_dicts_with_kobo_root(self) -> None:
         datasets = json.loads((TOOLS_DIR / "moe_datasets.json").read_text(encoding="utf-8"))
         base_url = "https://github.com/aminztw/pocketdictionary.koplugin/releases/download/dicts-latest"
@@ -518,7 +536,12 @@ class MoeToolsTests(unittest.TestCase):
                     kobo_dir / f"{stem}.kobo.zip", "w", compression=zipfile.ZIP_STORED
                 ) as zf:
                     zf.writestr("words", f"trie-{key}".encode("utf-8"))
-                    zf.writestr("11.html", f"<html>{key}</html>".encode("utf-8"))
+                    body = f"<html>{key}</html>"
+                    if key == "revised":
+                        body = build_moe_official_kobo.style_zhuyin(
+                            '<div class="moe-field"><b>注音一式：</b>ㄓㄨˋ</div>'
+                        )
+                    zf.writestr("11.html", gzip.compress(body.encode("utf-8")))
 
             proc = subprocess.run(
                 [
@@ -544,7 +567,8 @@ class MoeToolsTests(unittest.TestCase):
                 key = entry["dataset"]
                 cfg = datasets[key]
                 kobo = entry["kobo"]
-                expected_archive = f"{cfg['archive_prefix']}-{cfg['version']}-kobo.zip"
+                suffix = "zhuyin-kobo" if key == "revised" else "kobo"
+                expected_archive = f"{cfg['archive_prefix']}-{cfg['version']}-{suffix}.zip"
                 kobo_zip_path = output_dir / expected_archive
                 kobo_sha_path = output_dir / f"{expected_archive}.sha256"
 
@@ -557,6 +581,7 @@ class MoeToolsTests(unittest.TestCase):
                 self.assertEqual(kobo["zip_size_bytes"], kobo_zip_path.stat().st_size)
                 self.assertEqual(kobo["zip_sha256"], actual_sha)
                 self.assertEqual(kobo["default_filename"], "dicthtml-TW.zip")
+                self.assertEqual(kobo.get("zhuyin_font"), True if key == "revised" else None)
                 self.assertEqual(
                     kobo_sha_path.read_text(encoding="utf-8").strip(),
                     f"{actual_sha}  {expected_archive}",

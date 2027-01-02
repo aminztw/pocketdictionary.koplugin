@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import gzip
 import hashlib
 import json
 import os
@@ -135,9 +136,10 @@ def write_deterministic_zip(
 
 
 DEFAULT_KOBO_FILENAME = "dicthtml-TW.zip"
+KOBO_ZHUYIN_FONT_URL_MARKER = b"file:///mnt/onboard/fonts/NotoSansCJKtc-Regular.otf"
 
 
-def validate_kobo_zip(zip_path: pathlib.Path) -> None:
+def validate_kobo_zip(zip_path: pathlib.Path) -> bool:
     if not zip_path.is_file():
         raise FileNotFoundError(f"Missing Kobo dictionary ZIP: {zip_path}")
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -148,6 +150,12 @@ def validate_kobo_zip(zip_path: pathlib.Path) -> None:
             raise ValueError(
                 f"Invalid Kobo dictionary ZIP (words index must use ZIP_STORED): {zip_path}"
             )
+        for name in names:
+            if name.endswith(".html"):
+                shard = zf.read(name)
+                if shard.startswith(b"\x1f\x8b") and KOBO_ZHUYIN_FONT_URL_MARKER in gzip.decompress(shard):
+                    return True
+        return False
 
 
 def package_datasets(
@@ -217,8 +225,9 @@ def package_datasets(
 
         if kobo_root is not None:
             kobo_src = kobo_root / dictionary / f"{stem}.kobo.zip"
-            validate_kobo_zip(kobo_src)
-            kobo_archive_name = f"{cfg['archive_prefix']}-{cfg['version']}-kobo.zip"
+            has_zhuyin_font = validate_kobo_zip(kobo_src)
+            suffix = "zhuyin-kobo" if has_zhuyin_font else "kobo"
+            kobo_archive_name = f"{cfg['archive_prefix']}-{cfg['version']}-{suffix}.zip"
             kobo_out_path = output_dir / kobo_archive_name
             atomic_write_bytes(kobo_out_path, kobo_src.read_bytes())
             kobo_size = kobo_out_path.stat().st_size
@@ -233,6 +242,8 @@ def package_datasets(
                 "zip_sha256": kobo_sha,
                 "default_filename": DEFAULT_KOBO_FILENAME,
             }
+            if has_zhuyin_font:
+                manifest_entry["kobo"]["zhuyin_font"] = True
 
         entries_manifest.append(manifest_entry)
 
